@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         学习通AI学习助手
 // @namespace    https://github.com/March-OwO
-// @version      1.2.15
+// @version      1.2.16
 // @author       March
 // @description  学习通AI助手，使用AI大语言模型(默认DeepSeek)答题，任务点自动跳转，视频文档全自动，支持结合网页上下文答题。
 // @match        *://*.chaoxing.com/*
@@ -2176,10 +2176,10 @@
       const logDone = () => {
         if (finishedLogged) return;
         finishedLogged = true;
-        this.askStore.log("视频播放完成（任务点完成），实际等待 " + fmtSec(Date.now() - started) + "，视频时长 " + fmtDur(player.duration()) + "（16x 倍速）", "success");
+        this.askStore.log("视频播放完成（任务点完成），实际等待 " + fmtSec(Date.now() - started) + "，视频时长 " + fmtDur(player.duration()), "success");
       };
-      this.askStore.log("视频任务开始：16x 倍速播放" + (player.currentTime() > 0 ? "，从 " + fmtDur(player.currentTime()) + " 继续" : "") + "，视频时长 " + fmtDur(player.duration()), "info");
-      player.muted(true), player.playbackRate(16), player.play(), await new Promise((resolve) => {
+      this.askStore.log("视频任务开始：静音播放" + (player.currentTime() > 0 ? "，从 " + fmtDur(player.currentTime()) + " 继续" : "") + "，视频时长 " + fmtDur(player.duration()), "info");
+      player.muted(true), player.playbackRate(1), player.play(), await new Promise((resolve) => {
         const intervalId = setInterval(() => {
           if (aborted()) { clearInterval(intervalId); try { player.pause(); } catch (e) {} return void this.askStore.log("视频任务已中止（检测到章节切换），已等待 " + fmtSec(Date.now() - started), "info"), resolve(); }
           if (Date.now() - lastProgress >= 60000) {
@@ -3020,7 +3020,10 @@
     "/mooc2-ans/mycourse/stu", "/mooc-ans/mycourse/stu", "/mycourse/stu",
     "/work/selectWorkQuestionYiPiYue", "/knowledge/cards",
     "/mooc2/work/dowork", "/mooc-ans/mooc2/work/dowork", "/mooc2-ans/mooc2/work/dowork",
-    "/exam-ans/exam/test/reVersionTestStartNew"
+    "/exam-ans/exam/test/reVersionTestStartNew",
+    "/exam-ans/mooc2/exam/preview",
+    "/mooc-ans/mooc2/exam/preview",
+    "/mooc2/exam/preview"
   ]);
   if (!ALLOWED_PATHS.has(_unsafeWindow.location.pathname)) return;
   const pinia = pinia$1.createPinia(), app = vue.createApp(App).use(ElementPlus).use(pinia), _self = _unsafeWindow, top = _self.top, formStore = useformStore();
@@ -3052,9 +3055,9 @@
       cxModel.askStore.log("脚本初始化成功！", "success");
       // 构建标识：用于从 F12 控制台直接确认“当前实际运行的到底是哪一版脚本”，
       // 专门解决“本地明明改好了、篡改猴里却还是旧副本”的排查难题
-      const BUILD_TAG = "1.2.15-20261209a";
+      const BUILD_TAG = "1.2.16-20261221a";
       try {
-        console.log("[构建] 学习通AI助手 已加载 | version=1.2.15 build=" + BUILD_TAG + " | 特征: 结合网页正文上下文(extractPageContext/<page_context>) / 路径白名单守卫(ALLOWED_PATHS) / UEditor HTML转义防XSS(escapeHtml) / API Key密码遮罩 / safeUrl拒绝内嵌凭证 / 提交触发后才巡检弹层 / 全帧递归找确认弹层 / 确定性直写答案模型#answer<qid>");
+        console.log("[构建] 学习通AI助手 已加载 | version=1.2.16 build=" + BUILD_TAG + " | 特征: 结合网页正文上下文(extractPageContext/<page_context>) / 路径白名单守卫(ALLOWED_PATHS) / 新版考试页(整卷预览)面板挂载 / UEditor HTML转义防XSS(escapeHtml) / API Key密码遮罩 / safeUrl拒绝内嵌凭证 / 提交触发后才巡检弹层 / 全帧递归找确认弹层 / 确定性直写答案模型#answer<qid>");
       } catch (e) {}
       // ===== 章节任务调度（支持“手动切章抢占”）=====
       // runningTask  是否有章节任务正在执行
@@ -3289,6 +3292,13 @@
     case "/exam-ans/exam/test/reVersionTestStartNew":
       const cxModel2 = new Cx();
       await( cxModel2.exam()), cxModel2.askStore.log("脚本初始化成功！", "success");
+      break;
+    case "/exam-ans/mooc2/exam/preview":
+    case "/mooc-ans/mooc2/exam/preview":
+    case "/mooc2/exam/preview":
+      const cxModel3 = new Cx();
+      cxModel3.askStore.log("已识别新版考试页（整卷预览）：脚本已加载并呼出面板，自动答题暂未适配该页面", "info");
+      break;
   }
 
 })(Vue, Pinia, ElementPlus, md5, $);
