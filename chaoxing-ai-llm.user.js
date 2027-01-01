@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         学习通AI学习助手
 // @namespace    https://github.com/March-OwO
-// @version      1.2.16
+// @version      1.2.17
 // @author       March
 // @description  学习通AI助手，使用AI大语言模型(默认DeepSeek)答题，任务点自动跳转，视频文档全自动，支持结合网页上下文答题。
 // @match        *://*.chaoxing.com/*
@@ -72,7 +72,7 @@
   const getConfig = () => {
     const config = _GM_getValue("config");
     return config ? Object.assign({}, defaultConfig$1, config) : defaultConfig$1;
-  }, defaultConfig$1 = { debugger: false, autoAnswer: true, autoVideo: true, autoJump: true, autoSubmit: true, usePageContext: true, contextMaxChars: 6000, thtoken: "", aiApiUrl: "", aiModel: "", maxTokens: 4096, interval: 5, answerInterval: 5, autoExam: true, thinkingMode: "auto", thinkingLevel: "auto" }, userConfig = [{ name: "base", label: "接口配置", config: [ { name: "thtoken", label: "API Key", type: "input", value: defaultConfig$1.thtoken, desc: "保存在篡改猴脚本存储中，仅随请求发送到所配置的 API 地址" }, { name: "aiApiUrl", label: "API地址", type: "input", value: defaultConfig$1.aiApiUrl, desc: "留空默认 DeepSeek；填完整 .../chat/completions 或只填 .../v1 均可；支持任意厂商/自建/中转站。仅接受 https 地址（localhost / 127.0.0.1 除外）。首次请求新域名时篡改猴会弹出确认框，建议仅放行该域名" }, { name: "aiModel", label: "模型名称", type: "input", value: defaultConfig$1.aiModel, desc: "留空默认 deepseek-v4-flash；填好 API 地址和 Key 后点击「获取模型」拉取模型列表，可下拉选择，也可直接输入模型名" }, { name: "maxTokens", label: "最大输出tokens", type: "number", value: defaultConfig$1.maxTokens, desc: "单次回答允许的最大输出 token，默认 4096。出现 finish_reason=length / 输出被截断时调大（如 8192）；若接口报错提示 max_tokens 超限则调低" }, { name: "thinkingMode", label: "思考模式", type: "select", value: defaultConfig$1.thinkingMode, options: [{ value: "auto", label: "默认（不传）" }, { value: "on", label: "开启" }, { value: "off", label: "关闭" }], desc: "默认不传思考参数。开启/关闭分别发送 thinking.type=enabled/disabled；不同厂商字段可能不同，接口不兼容时请保持默认" }, { name: "thinkingLevel", label: "思考强度", type: "select", value: defaultConfig$1.thinkingLevel, options: [{ value: "auto", label: "默认（不传）" }, { value: "low", label: "低" }, { value: "medium", label: "中" }, { value: "high", label: "高" }], desc: "选择后发送 reasoning_effort（low/medium/high）。部分模型/中转站可能不支持，接口报错时请保持默认" }] }, { name: "chapter", label: "章节配置", config: [{ name: "autoAnswer", label: "自动答题", type: "switch", value: defaultConfig$1.autoAnswer, desc: "开启后，会自动答题" }, { name: "autoVideo", label: "自动视频", type: "switch", value: defaultConfig$1.autoVideo, desc: "开启后，会自动观看视频" }, { name: "autoJump", label: "自动切换", type: "switch", value: defaultConfig$1.autoVideo, desc: "开启后，会自动切换章节" }, { name: "autoSubmit", label: "自动提交", type: "switch", value: defaultConfig$1.autoSubmit, desc: "开启后，会自动提交答案" }, { name: "usePageContext", label: "结合网页上下文", type: "switch", value: defaultConfig$1.usePageContext, desc: "开启后自动提取当前章节的正文阅读材料，作为 AI 答题参考" }, { name: "contextMaxChars", label: "上下文最大字数", type: "number", value: defaultConfig$1.contextMaxChars, desc: "发送给 AI 的正文最大字符数，默认 6000；文章较长且模型上下文充足时可适当调大" }, { name: "answerInterval", label: "答题间隔(秒)", type: "number", value: defaultConfig$1.answerInterval, desc: "每道题发送 AI 请求前的等待秒数，默认 5 秒；建议不低于 3 秒，避免接口限流" }] }, { name: "exam", label: "考试配置", config: [{ name: "autoExam", label: "考试自动切换", type: "switch", value: defaultConfig$1.autoExam, desc: "开启后，考试会自动切换" }] }], useformStore = pinia$1.defineStore({ id: "formstore", state: () => ({ forminput: getConfig(), dialogV: false, activeName: "base" }), actions: { saveConfig(forminput) {
+  }, defaultConfig$1 = { debugger: false, autoStart: true, autoAnswer: true, autoVideo: true, autoJump: true, autoSubmit: true, usePageContext: true, contextMaxChars: 6000, thtoken: "", aiApiUrl: "", aiModel: "", maxTokens: 4096, interval: 5, answerInterval: 5, autoExam: true, thinkingMode: "auto", thinkingLevel: "auto" }, userConfig = [{ name: "base", label: "接口配置", config: [ { name: "thtoken", label: "API Key", type: "input", value: defaultConfig$1.thtoken, desc: "保存在篡改猴脚本存储中，仅随请求发送到所配置的 API 地址" }, { name: "aiApiUrl", label: "API地址", type: "input", value: defaultConfig$1.aiApiUrl, desc: "留空默认 DeepSeek；填完整 .../chat/completions 或只填 .../v1 均可；支持任意厂商/自建/中转站。仅接受 https 地址（localhost / 127.0.0.1 除外）。首次请求新域名时篡改猴会弹出确认框，建议仅放行该域名" }, { name: "aiModel", label: "模型名称", type: "input", value: defaultConfig$1.aiModel, desc: "留空默认 deepseek-v4-flash；填好 API 地址和 Key 后点击「获取模型」拉取模型列表，可下拉选择，也可直接输入模型名" }, { name: "maxTokens", label: "最大输出tokens", type: "number", value: defaultConfig$1.maxTokens, desc: "单次回答允许的最大输出 token，默认 4096。出现 finish_reason=length / 输出被截断时调大（如 8192）；若接口报错提示 max_tokens 超限则调低" }, { name: "thinkingMode", label: "思考模式", type: "select", value: defaultConfig$1.thinkingMode, options: [{ value: "auto", label: "默认（不传）" }, { value: "on", label: "开启" }, { value: "off", label: "关闭" }], desc: "默认不传思考参数。开启/关闭分别发送 thinking.type=enabled/disabled；不同厂商字段可能不同，接口不兼容时请保持默认" }, { name: "thinkingLevel", label: "思考强度", type: "select", value: defaultConfig$1.thinkingLevel, options: [{ value: "auto", label: "默认（不传）" }, { value: "low", label: "低" }, { value: "medium", label: "中" }, { value: "high", label: "高" }], desc: "选择后发送 reasoning_effort（low/medium/high）。部分模型/中转站可能不支持，接口报错时请保持默认" }] }, { name: "chapter", label: "章节配置", config: [{ name: "autoStart", label: "打开页面自动开始", type: "switch", value: defaultConfig$1.autoStart, desc: "默认开启；关闭后需点击右下角「开始任务」。保存后下次打开章节、作业或考试页面时生效" }, { name: "autoAnswer", label: "自动答题", type: "switch", value: defaultConfig$1.autoAnswer, desc: "开启后，会自动答题" }, { name: "autoVideo", label: "自动视频", type: "switch", value: defaultConfig$1.autoVideo, desc: "开启后，会自动观看视频" }, { name: "autoJump", label: "自动切换", type: "switch", value: defaultConfig$1.autoVideo, desc: "开启后，会自动切换章节" }, { name: "autoSubmit", label: "自动提交", type: "switch", value: defaultConfig$1.autoSubmit, desc: "开启后，会自动提交答案" }, { name: "usePageContext", label: "结合网页上下文", type: "switch", value: defaultConfig$1.usePageContext, desc: "开启后自动提取当前章节的正文阅读材料，作为 AI 答题参考" }, { name: "contextMaxChars", label: "上下文最大字数", type: "number", value: defaultConfig$1.contextMaxChars, desc: "发送给 AI 的正文最大字符数，默认 6000；文章较长且模型上下文充足时可适当调大" }, { name: "answerInterval", label: "答题间隔(秒)", type: "number", value: defaultConfig$1.answerInterval, desc: "每道题发送 AI 请求前的等待秒数，默认 5 秒；建议不低于 3 秒，避免接口限流" }] }, { name: "exam", label: "考试配置", config: [{ name: "autoExam", label: "考试自动切换", type: "switch", value: defaultConfig$1.autoExam, desc: "开启后，考试会自动切换" }] }], useformStore = pinia$1.defineStore({ id: "formstore", state: () => ({ forminput: getConfig(), dialogV: false, activeName: "base" }), actions: { saveConfig(forminput) {
     _GM_setValue("config", forminput);
   } } });
   var export_helper_default = (sfc, props) => {
@@ -96,6 +96,131 @@
   //   页面脚本可经 _p.state.value.formstore.forminput.thtoken 读取 API Key。
   let askStoreRef = null;
 
+  // ===== 任务开始 / 暂停控制 =====
+  // 默认自动开始以保持原行为；关闭 autoStart 后可手动开始/暂停。
+  const getTaskRoot = () => {
+    try { if (_unsafeWindow.top && _unsafeWindow.top.document) return _unsafeWindow.top; } catch (e) {}
+    return _unsafeWindow;
+  };
+  const taskRoot = getTaskRoot();
+  const taskControl = (() => {
+    const autoStart = getConfig().autoStart !== false;
+    const initial = { running: autoStart, started: autoStart };
+    try {
+      return taskRoot.__cxTaskControl || (taskRoot.__cxTaskControl = initial);
+    } catch (e) { return initial; }
+  })();
+  let taskPauseWaiters = [];
+  let taskControlButton = null;
+  let taskControlSyncTimer = 0;
+  const waitTaskResume = (aborted = () => false, allowFallback = true) => {
+    if (aborted()) return Promise.resolve(false);
+    if (taskControl.running) return Promise.resolve(true);
+    return new Promise((resolve) => {
+      let promptAt = 0;
+      const finish = (value) => {
+        clearInterval(timer);
+        taskPauseWaiters = taskPauseWaiters.filter((fn) => fn !== check);
+        resolve(value);
+      };
+      const check = () => {
+        if (aborted()) return finish(false);
+        if (taskControl.running) return finish(true);
+        if (taskControlButton?.isConnected || ensureTaskControlButton()) {
+          promptAt = 0;
+        } else if (!promptAt) {
+          promptAt = Date.now() + 2500;
+        } else if (allowFallback && Date.now() >= promptAt && Date.now() >= (taskControl.retryPromptAt || 0)) {
+          // 同一页面的多个等待者共用冷却时间，取消后保持暂停，仍可随时用恢复的按钮继续。
+          if (_unsafeWindow.confirm("无法显示任务按钮，是否继续执行本次任务？取消将保持暂停，15 秒后再询问。")) setTaskRunning(true);
+          else taskControl.retryPromptAt = Date.now() + 15000;
+        }
+      };
+      taskPauseWaiters.push(check);
+      const timer = setInterval(check, 500);
+    });
+  };
+  const toggleTask = () => setTaskRunning(!taskControl.running);
+  const syncTaskControlButton = () => {
+    if (!taskControlButton || !taskControlButton.isConnected) return;
+    // iframe 被移除后 onclick 仍可能是失效的函数。由存活的页面接管，始终只保留一个回调。
+    if (taskControlButton.onclick !== toggleTask) taskControlButton.onclick = toggleTask;
+    if (taskControl.running) {
+      taskControlButton.textContent = "⏸ 暂停任务";
+      taskControlButton.style.background = "#e6a23c";
+    } else if (taskControl.started) {
+      taskControlButton.textContent = "▶ 继续任务";
+      taskControlButton.style.background = "#409eff";
+    } else {
+      taskControlButton.textContent = "▶ 开始任务";
+      taskControlButton.style.background = "#67c23a";
+    }
+  };
+  const setTaskRunning = (running, silent) => {
+    const next = !!running;
+    if (taskControl.running === next) {
+      syncTaskControlButton();
+      return;
+    }
+    const resuming = next && taskControl.started;
+    taskControl.running = next;
+    if (next) taskControl.started = true;
+    if (next) {
+      const waiters = taskPauseWaiters;
+      taskPauseWaiters = [];
+      waiters.forEach((fn) => {
+        try { fn(); } catch (e) {}
+      });
+    }
+    syncTaskControlButton();
+    if (!silent && askStoreRef && typeof askStoreRef.log === "function") {
+      try {
+        askStoreRef.log(next ? (resuming ? "任务继续执行" : "任务开始执行") : "任务已暂停，点击「继续任务」可恢复", next ? "success" : "info");
+      } catch (e) {}
+    }
+  };
+  const ensureTaskControlButton = () => {
+    for (const win of new Set([taskRoot, _unsafeWindow])) try {
+      const doc = win.document;
+      let btn = doc.querySelector("button[data-cx-task-toggle]");
+      if (!btn) {
+        btn = doc.createElement("button");
+        btn.setAttribute("data-cx-task-toggle", "");
+        if (!doc.getElementById("cx-task-toggle")) btn.id = "cx-task-toggle";
+        btn.type = "button";
+        btn.textContent = "▶ 开始任务";
+        btn.style.cssText = "position:fixed;right:20px;bottom:78px;z-index:100000;border:none;border-radius:20px;padding:10px 16px;color:#fff;font:600 14px/1 -apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei',sans-serif;cursor:pointer;box-shadow:0 4px 16px rgba(0,0,0,.22);background:#67c23a;user-select:none;";
+        btn.title = "控制自动任务的开始与暂停";
+        (doc.body || doc.documentElement).appendChild(btn);
+      }
+      taskControlButton = btn;
+      syncTaskControlButton();
+      if (!taskControlSyncTimer) taskControlSyncTimer = setInterval(() => {
+        if (taskControlButton.isConnected) syncTaskControlButton();
+        else ensureTaskControlButton();
+      }, 500);
+      return btn;
+    } catch (e) {
+      console.warn("[任务控制] 按钮注入失败:", e);
+    }
+    return null;
+  };
+  // 作业/考试等一次性任务：等待点击开始 → 执行 → 归位为可再次开始。
+  const runControlledTask = async (run) => {
+    let firstRun = true;
+    while (await waitTaskResume(undefined, firstRun)) {
+      firstRun = false;
+      try {
+        await run();
+      } catch (e) {
+        console.error("[任务控制] 任务异常:", e);
+      }
+      taskControl.running = false;
+      taskControl.started = false;
+      syncTaskControlButton();
+      try { askStoreRef && askStoreRef.log("本次任务已结束；如需重跑，点击「开始任务」", "info"); } catch (e) {}
+    }
+  };
   // 同时兼容完整接口地址（.../chat/completions）与 base 地址（.../v1）
   const apiBase = (apiUrl) => (apiUrl || DEFAULT_API_URL).trim().replace(/\/+$/, "").replace(/\/(?:chat\/completions|models)$/i, ""),
     chatUrl = (apiUrl) => apiBase(apiUrl) + "/chat/completions",
@@ -235,9 +360,9 @@
       this.windowz = window2 || _unsafeWindow;
     }
     // ===== AI 答案获取 =====
-    async getAnswer(questionData) { return this.getAIAnswer(questionData); }
+    async getAnswer(questionData, aborted) { return this.getAIAnswer(questionData, aborted); }
 
-    async getAIAnswer(questionData) {
+    async getAIAnswer(questionData, aborted) {
       defaultConfig = getConfig(); // 每次都重新读取最新配置（用户可能已更新 API Key）
       const apiKey = defaultConfig.thtoken || "";
       // AI 请求超时（毫秒）：推理模型 / 长答案经常超过 45s，放宽到 90s，减少“等不到答案就被跳过”。
@@ -328,15 +453,17 @@
       let lastError = null;
       let timeoutRetried = 0;
       for (let attempt = 1; attempt <= MAX_RETRIES; attempt++) {
+        if (!(await waitTaskResume(aborted))) return { form: "AI", answer: "", empty: true, noRetry: true, reason: "任务已中止" };
         try {
           const result = await this._callAI(apiUrl, apiKey, model, sysPrompt, userPrompt, type, options, { timeoutMs: timeoutMs, thinkingMode: thinkingMode, thinkingLevel: thinkingLevel, maxTokens: maxTokens });
+          if (aborted?.()) return { form: "AI", answer: "", empty: true, noRetry: true, reason: "任务已中止" };
           if (result.retry === true) {
             if (result.isTimeout) {
               lastError = result.reason;
               if (timeoutRetried < MAX_TIMEOUT_RETRIES && attempt < MAX_RETRIES) {
                 timeoutRetried++;
                 panelLog("[AI重试] 第" + qno + "题 请求超时(" + (timeoutMs / 1000) + "s，已等 " + fmtSec(result.elapsedMs) + ")，2s 后重试(" + (attempt + 1) + "/" + MAX_RETRIES + ")", "error");
-                await new Promise(r => setTimeout(r, 2000));
+                await sleep(2);
                 continue;
               }
               panelLog("[AI失败] 第" + qno + "题 请求超时(" + (timeoutMs / 1000) + "s)，重试次数已用完，本题按「无答案」处理", "error");
@@ -345,7 +472,7 @@
             // 429 或其它可重试错误
             const waitSec = result.is429 ? 10 + attempt * 3 : attempt * 2;
             panelLog("[AI重试] 第" + qno + "题 第" + attempt + "次失败(" + (result.reason || "HTTP " + (result.status || "?")) + "，耗时 " + fmtSec(result.elapsedMs) + (result.body ? "，响应「" + brief(result.body, 120) + "」" : "") + ")，等待 " + waitSec + "s 后重试(" + (attempt + 1) + "/" + MAX_RETRIES + ")", "error");
-            await new Promise(r => setTimeout(r, waitSec * 1000));
+            await sleep(waitSec);
             lastError = result.reason;
             continue;
           }
@@ -359,7 +486,7 @@
             lastError = "finish_reason=length";
             panelLog("[AI重试] 第" + qno + "题 第" + attempt + "次输出被截断(finish_reason=length，max_tokens=" + maxTokens + "，已等 " + fmtSec(result.elapsedMs) + ")" + (attempt < MAX_RETRIES ? "，等待 " + (attempt * 2) + "s 后重试；可在接口配置调大「最大输出tokens」" : "，已达最大重试次数，保留本次结果；可在接口配置调大「最大输出tokens」"), "error");
             if (attempt < MAX_RETRIES) {
-              await new Promise(r => setTimeout(r, attempt * 2000));
+              await sleep(attempt * 2);
               continue;
             }
           }
@@ -367,7 +494,9 @@
           if (!hasAnswer(result)) {
             lastError = "AI未返回答案";
             panelLog("[AI重试] 第" + qno + "题 第" + attempt + "次返回空答案(耗时 " + fmtSec(result.elapsedMs) + "，原始返回「" + brief(result.rawAnswer, 80) + "」" + (result.body ? "，响应「" + brief(result.body, 120) + "」" : "") + ")" + (attempt < MAX_RETRIES ? "，等待 " + (attempt * 2) + "s 后重试" : "，已达最大重试次数"), "error");
-            if (attempt < MAX_RETRIES) await new Promise(r => setTimeout(r, attempt * 2000));
+            if (attempt < MAX_RETRIES) {
+              await sleep(attempt * 2);
+            }
             continue;
           }
           // 成功
@@ -377,7 +506,9 @@
           console.warn("[AI答题] 第" + attempt + "次尝试异常:", e);
           panelLog("[AI重试] 第" + qno + "题 第" + attempt + "次异常：" + (e && e.message ? e.message : e) + (attempt < MAX_RETRIES ? "，等待 " + (attempt * 2) + "s 后重试" : ""), "error");
           lastError = e;
-          if (attempt < MAX_RETRIES) await new Promise(r => setTimeout(r, attempt * 2000));
+          if (attempt < MAX_RETRIES) {
+            await sleep(attempt * 2);
+          }
         }
       }
       console.error("[AI答题] " + MAX_RETRIES + "次重试全部失败:", lastError);
@@ -1801,30 +1932,41 @@
         html = html.replace(regex, String.fromCharCode(text[key]));
       }), fontElement.innerHTML = html, fontElement.classList.remove("font-cxsecret");
     });
-  }, getAnswers = (questionData, windowz = _unsafeWindow) => {
+  }, getAnswers = (questionData, windowz = _unsafeWindow, aborted) => {
     let server = new ServerApi(windowz);
     // AI 模式：调用大模型获取答案
-    return Promise.all([server.getAnswer(questionData)]);
-  }, fillAnswer = (answer, questionData, html, iframeWindow) => {
+    return Promise.all([server.getAnswer(questionData, aborted)]);
+  }, fillAnswer = async (answer, questionData, html, iframeWindow, aborted) => {
     answer = answer.filter((item) => item.answer.length > 0), console.log(answer);
+    // 等编辑器就绪后再检查暂停和已有答案，避免延迟回调在切章后清空或写入。
+    let editors = [];
+    if (answer.length && ["2", "4", "5", "6", "7", "9"].includes(questionData.type)) {
+      try {
+        editors = Array.from(html.querySelectorAll("textarea"), el => iframeWindow.UE.getEditor(el.name));
+        const ready = Promise.all(editors.map(ed => new Promise(resolve => ed.ready(() => resolve(true)))));
+        if (!(await Promise.race([ready, sleepMs(10000).then(() => false)]))) return false;
+      } catch (e) { console.warn("[答题] 编辑器未就绪:", e); return false; }
+    }
+    if (!(await waitTaskResume(aborted))) return false;
+    if (questionData.workType === "zy" && questionHasAnswer(html, questionData.type, iframeWindow)) return "skipped";
     for (let i = 0; i < answer.length; i++) {
       if ("string" == typeof answer[i].answer) {
         if (-1 !== answer[i].answer.indexOf("付费题库") || -1 !== answer[i].answer.indexOf("暂无答案") || "略" == answer[i].answer)
           continue;
         answer[i].answer = [answer[i].answer];
       }
-      let tmp = setAnswer(answer[i].answer, questionData, html, iframeWindow);
+      let tmp = setAnswer(answer[i].answer, questionData, html, iframeWindow, editors);
       if (tmp)
         return tmp;
     }
     return false;
-  }, setAnswer = (answer, questionData, html, iframeWindow) => {
+  }, setAnswer = (answer, questionData, html, iframeWindow, editors) => {
     switch (questionData.type) {
       case "0":
       case "1": {
         const matchArr = matchAnswer(answer, questionData.options);
         if (matchArr.length === 0) return false;
-        clearCurrent(html, iframeWindow);
+        clearCurrent(html);
         const $root = $$1(html);
         // 选项 li 只取“像选项”的那些（含 .after / 表单控件 / .answerBg），
         // 避免题干中无关的 li 混入导致下标错位、点错或漏点选项
@@ -1880,7 +2022,7 @@
         //   这里必须如实返回 false，交由提交前的 choiceState/refillChoices 兜底补写。
         let _newTpl = false, _inpNow = null;
         try {
-          _inpNow = answerInputOf(html, iframeWindow.document);
+          _inpNow = answerInputOf(html);
           if (_inpNow) _newTpl = !!iframeWindow.document.querySelectorAll(".choice" + String(_inpNow.id).slice(6)).length;
         } catch (e) {}
         if (_newTpl) {
@@ -1896,7 +2038,7 @@
         return (hasInputs ? anyChecked : true) ? answer : false;
       }
       case "3": {
-        clearCurrent(html, iframeWindow);
+        clearCurrent(html);
         const _ans3 = answer instanceof Array ? answer[0] : answer;
         const _idxs3 = targetIndices("3", _ans3, questionData.options);
         try {
@@ -1913,7 +2055,7 @@
         // 新模板（题内有 .choice<qid>）下直写失败即真失败，绝不能用 hasInputs 兜底谎报成功（同 case 0/1）
         let _newTpl3 = false, _inpNow3 = null;
         try {
-          _inpNow3 = answerInputOf(html, iframeWindow.document);
+          _inpNow3 = answerInputOf(html);
           if (_inpNow3) _newTpl3 = !!iframeWindow.document.querySelectorAll(".choice" + String(_inpNow3.id).slice(6)).length;
         } catch (e) {}
         if (_newTpl3) {
@@ -1929,17 +2071,12 @@
       case "5":
       case "6":
       case "7":
-        const tas = $$1(html).find("textarea");
-        if (tas.length === 0) return false;
-        clearCurrent(html, iframeWindow);
-        tas.each(function(index) {
-          if (index < answer.length) {
-            iframeWindow.UE.getEditor($$1(this).attr("name")).ready(function() {
-              const plain = (answer[index] || "").replace(/第.空:/g, "").trim();
-              this.setContent(escapeHtml(plain).replace(/\r?\n/g, "<br>"));
-            });
-          }
-        });
+        if (!editors.length) return false;
+        for (let index = 0; index < Math.min(editors.length, answer.length); index++) {
+          const plain = (answer[index] || "").replace(/第.空:/g, "").trim();
+          try { editors[index].setContent(escapeHtml(plain).replace(/\r?\n/g, "<br>")); }
+          catch (e) { console.warn("[答题] 编辑器写入失败:", e); return false; }
+        }
         return answer;
       default:
         return false;
@@ -1960,57 +2097,90 @@
       for (var j = 0; j < options.length; j++)
         answer[i] == options[j] && matchArr.push(j);
     return matchArr;
-  }, clearCurrent = (item, iframeWindow) => {
+  }, clearCurrent = (item) => {
     $$1(item).find(".answerBg, .textDIV, .eidtDiv").each(function() {
       ($$1(this).find(".check_answer").length || $$1(this).find(".check_answer_dx").length) && $$1(this).click();
-    }), $$1(item).find("textarea").each(function() {
-      iframeWindow.UE.getEditor($$1(this).attr("name")).ready(function() {
-        this.setContent("");
-      });
     }),
     // ★ 新模板适配 ★ 现在选项是 <span class="num_option choice<qid>" data="A">，外层没有 .answerBg/.textDIV/.eidtDiv，
     //   上面的选择器一个都命中不到 → clearCurrent 在新模板上等于空操作，残留的旧选中会让「单选互斥 / 未做完」判定出错。
     //   这里直接摘掉选中类，并把对应的隐藏答案域一并清空，保证每次填充都从干净状态开始。
     $$1(item).find(".num_option.check_answer, .num_option.check_answer_dx, .num_option_dx.check_answer, .num_option_dx.check_answer_dx").removeClass("check_answer check_answer_dx"),
-    $$1(item).find('input[type="hidden"][id^="answer"]').each(function() {
-      /^answer\d+$/.test(this.id || "") && (this.value = "", this.setAttribute("value", ""));
-    }),
-    $$1(item).find(":radio, :checkbox").prop("checked", false), $$1(item).find("textarea").each(function() {
-      iframeWindow.UE.getEditor($$1(this).attr("name")).ready(function() {
-        this.setContent("");
-      });
-    });
+    $$1(item).find(":radio, :checkbox").prop("checked", false);
+    const input = answerInputOf(item);
+    if (input && item.contains(input)) { input.value = ""; input.setAttribute("value", ""); }
   },
   // ★★ 定位题目对应的隐藏答案域 input#answer<qid> ★★
   //   这是页面「提交」与「未做完」校验唯一读的对象（confirmSubmitWork → $("#form1").serialize()；toadd → $("#answer"+id).val()）。
   //   注意 input[id^="answer"] 会同时命中 answertype<qid>，必须用 /^answer\d+$/ 精确排除。
   //   真机结构：<div class="singleQuesId" data="qid"><div class="TiMu">…<ul>…</ul><input type="hidden" id="answer<qid>"></div></div>
-  answerInputOf = (timu, doc) => {
-    if (!timu) return null;
-    // 两轮扫描：先严格 /^answer\d+$/（标准形态），再放宽 /^answer\w+$/（兼容个别模板给 #answer 加后缀的变体）。
-    // 两轮都必须排除 answertype<qid>——它的 id 同样以 "answer" 开头，混进来会让写入落到错误的对象上。
-    const scan = (scope) => {
-      let ns = [];
-      try { ns = scope.querySelectorAll('input[id^="answer"]'); } catch (e) { return null; }
-      for (let pass = 0; pass < 2; pass++) {
-        for (let i = 0; i < ns.length; i++) {
-          const id = (ns[i] && ns[i].id) || "";
-          if (/^answertype/i.test(id)) continue;
-          if (pass === 0 ? /^answer\d+$/.test(id) : /^answer\w+$/.test(id)) return ns[i];
-        }
-      }
-      return null;
+  answerFieldsOf = (timu) => {
+    if (!timu) return [];
+    const scope = timu.closest(".singleQuesId") || timu;
+    const typeField = timu.querySelector('input[name^="answertype"]');
+    const qid = typeField?.name.match(/^answertype(\d+)$/)?.[1] || scope.getAttribute("data");
+    return Array.from(scope.querySelectorAll('input[type="hidden"]')).filter(el => {
+      const key = /^answer\d+$/.test(el.id) ? el.id : el.name;
+      return /^answer\d+$/.test(key) && (!/^\d+$/.test(qid) || key === "answer" + qid);
+    });
+  },
+  answerInputOf = timu => answerFieldsOf(timu).find(el => /^answer\d+$/.test(el.id)) || null,
+  // 判断一道题是否已有作答：用于作业页重新打开时跳过已答题目，避免重复调用 AI / 覆盖原答案。
+  questionHasAnswer = (timu, type, win) => {
+    if (!timu) return false;
+    const t = String(type == null ? "" : type);
+    const placeholderRe = /^(?:请输入答案?|请填写答案?|请选择|请作答|请在此作答|输入答案|作答区|暂无答案|未作答)[\s.。…:：]*$/;
+    const hasText = (v, hidden = false) => {
+      // removeHtml 会保留图片并移除其 class，须先过滤编辑器占位图，保留用户上传的图片答案。
+      const templateImage = /placeholder|template|占位|模板|ueditor\/(?:themes|dialogs)\/|(?:blank|spacer|transparent)\.(?:gif|png)/i;
+      const html = String(v ?? "").replace(/<img\b[^>]*>/gi, img =>
+        templateImage.test(img) || !/\bsrc\s*=\s*["']?[^\s"'>]/i.test(img) ? "" : img);
+      const s = removeHtml(html).replace(/[\u200b\ufeff]/g, "").replace(/\s+/g, " ").trim();
+      return !!s && !placeholderRe.test(s) && !(hidden && /^(?:0|-1|null)$/i.test(s));
     };
-    const direct = scan(timu);
-    if (direct) return direct;
+    // 1) 仅接受本题的隐藏答案域；answerCount 等元数据和未选中的选项也有非空 value。
     try {
-      let n = timu;
-      while (n && n !== doc) {
-        if (n.classList && n.classList.contains("singleQuesId")) return scan(n);
-        n = n.parentElement;
+      if (answerFieldsOf(timu).some(el => hasText(el.value, true))) return true;
+    } catch (e) {}
+    // 2) 选中样式 / 原生单选框勾选
+    try {
+      if (timu.querySelector(".check_answer, .check_answer_dx")) return true;
+      if (timu.querySelector('input[type="radio"]:checked, input[type="checkbox"]:checked')) return true;
+      if (timu.querySelector(".num_option.on, .num_option_dx.on, .answerBg.on, .answerBg.selected")) return true;
+    } catch (e) {}
+    if (t === "0" || t === "1" || t === "3") return false;
+    // 3) 填空 / 简答等文本题：textarea、可编辑区域、UEditor iframe 与实例内容
+    try {
+      const editables = timu.querySelectorAll("textarea, [contenteditable='true']");
+      for (let i = 0; i < editables.length; i++) {
+        const el = editables[i];
+        const v = el.tagName === "TEXTAREA" || el.tagName === "INPUT" ? el.value : (el.innerHTML || el.textContent || "");
+        if (hasText(v)) return true;
       }
     } catch (e) {}
-    return null;
+    try {
+      const frames = timu.querySelectorAll(".edui-editor iframe, .edui-editor-iframeholder iframe, iframe[src*='ueditor']");
+      for (let i = 0; i < frames.length; i++) {
+        const f = frames[i];
+        const fd = f.contentDocument || (f.contentWindow && f.contentWindow.document);
+        if (fd && fd.body && hasText(fd.body.innerHTML || fd.body.textContent || "")) return true;
+      }
+    } catch (e) {}
+    try {
+      const U = win && win.UE, insts = U && U.instants;
+      if (insts) {
+        const names = [];
+        timu.querySelectorAll("textarea").forEach(function(el) { const n = el.getAttribute("name") || el.id; if (n) names.push(n); });
+        for (const k in insts) {
+          if (!Object.prototype.hasOwnProperty.call(insts, k)) continue;
+          const ed = insts[k];
+          if (!ed || typeof ed.getContent !== "function") continue;
+          const host = ed.container && (ed.container.jquery ? ed.container[0] : ed.container);
+          const belongs = (host && timu.contains(host)) || (ed.iframe && timu.contains(ed.iframe)) || names.some(function(n) { return k === "editor_" + n || k === n; });
+          if (belongs && hasText(ed.getContent())) return true;
+        }
+      }
+    } catch (e) {}
+    return false;
   },
   // 由「AI 给出的答案」算出目标选项下标（相对 questionData.options / 选项 DOM 顺序）
   //   选择类：按选项文本匹配；判断题再补一条「正确/错误」语义兜底（有些模板 data 是 true/false 而非 A/B）
@@ -2034,7 +2204,7 @@
   //   以免把旧模板（yatori/H5）里已经由点击写好、但结构不同的答案抹掉。
   writeChoiceModel = (timu, indices, doc, multi) => {
     const d = doc || (timu && timu.ownerDocument);
-    const inp = answerInputOf(timu, d);
+    const inp = answerInputOf(timu);
     if (!inp) { console.log("[答案模型] 直写放弃：题内未定位到 #answer<qid>"); return null; }
     const qid = String(inp.id).slice(6);
     // 选项 span 逐级兜底定位。页面自身约定是 .choice<qid>（addChoice/addMultipleChoice 正是按它聚合 data 写 #answer），
@@ -2137,7 +2307,7 @@
       this.askStore.reset(), this.askStore.task.name = "视频音频";
       const audio = iframeWindow.document.getElementById("audio_html5_api");
       const started = Date.now();
-      let lastProgress = started, finishedLogged = false;
+      let lastProgress = started, finishedLogged = false, pausedByTask = false;
       const logDone = () => {
         if (finishedLogged) return;
         finishedLogged = true;
@@ -2153,6 +2323,19 @@
       }), new Promise((resolve) => {
         const intervalId = setInterval(() => {
           if (aborted()) return clearInterval(intervalId), this.askStore.log("音频任务已中止（检测到章节切换），已等待 " + fmtSec(Date.now() - started), "info"), resolve();
+          if (taskControl.started && !taskControl.running) {
+            if (!pausedByTask) {
+              pausedByTask = true;
+              try { audio.pause(); } catch (e) {}
+              this.askStore.log("任务已暂停，音频已暂停播放", "info");
+            }
+            return;
+          }
+          if (pausedByTask) {
+            pausedByTask = false;
+            try { audio.play(); } catch (e) {}
+            this.askStore.log("任务继续，音频恢复播放", "info");
+          }
           if (audio.ended) { clearInterval(intervalId), log("监听到音频已完成", "success"), logDone(), resolve(); return; }
           if (audio.paused) audio.play();
           if (Date.now() - lastProgress >= 60000) {
@@ -2172,7 +2355,7 @@
       if (aborted()) return void console.log("[中断] 视频任务已中止（章节已切换）");
       const player = iframeWindow.videojs("video_html5_api"), playerButton = iframeWindow.document.querySelector(".vjs-big-play-button");
       const started = Date.now();
-      let lastProgress = started, finishedLogged = false;
+      let lastProgress = started, finishedLogged = false, pausedByTask = false;
       const logDone = () => {
         if (finishedLogged) return;
         finishedLogged = true;
@@ -2182,6 +2365,19 @@
       player.muted(true), player.playbackRate(1), player.play(), await new Promise((resolve) => {
         const intervalId = setInterval(() => {
           if (aborted()) { clearInterval(intervalId); try { player.pause(); } catch (e) {} return void this.askStore.log("视频任务已中止（检测到章节切换），已等待 " + fmtSec(Date.now() - started), "info"), resolve(); }
+          if (taskControl.started && !taskControl.running) {
+            if (!pausedByTask) {
+              pausedByTask = true;
+              try { pauseBase.call(player); } catch (e) {}
+              this.askStore.log("任务已暂停，视频已暂停播放", "info");
+            }
+            return;
+          }
+          if (pausedByTask) {
+            pausedByTask = false;
+            try { player.play(); } catch (e) {}
+            this.askStore.log("任务继续，视频恢复播放", "info");
+          }
           if (Date.now() - lastProgress >= 60000) {
             lastProgress = Date.now();
             const cur = player.currentTime(), dur = player.duration();
@@ -2200,11 +2396,7 @@
       return new Promise(async (resolve) => {
         // ctx.aborted() 为真表示用户已手动切章，本任务必须立刻让出，不能继续往已失效的 DOM 里填答案
         const aborted = ctx && "function" == typeof ctx.aborted ? ctx.aborted : function() { return false; };
-        const stopIfAborted = (msg) => {
-          if (!aborted()) return false;
-          this.askStore.log(msg, "info");
-          return true;
-        };
+        if (!(await waitTaskResume(aborted))) return void resolve();
         decode(iframeWindow);
         const Timu = iframeWindow.document.querySelectorAll(".TiMu");
         if (!Timu)
@@ -2220,18 +2412,21 @@
         this.askStore.log("开始章节测验：共 " + ques.length + " 题，模型 " + (this.defaultConfig.aiModel || "默认") + "，答题间隔 " + this.defaultConfig.answerInterval + "s", "info");
         const answerStarted = Date.now();
         for (let i = 0; i < ques.length; i++) {
-          if (stopIfAborted("检测到已手动切换章节，中止本章答题")) return void resolve();
+          if (!(await waitTaskResume(aborted))) return void resolve();
           const waitSec = Number(this.defaultConfig.answerInterval) || 0;
           this.askStore.log("第 " + (i + 1) + "/" + ques.length + " 题准备中：等待 " + waitSec + "s（答题间隔）后发送 AI 请求", "info");
-          await sleep(waitSec), this.askStore.insert(ques[i]), this.askStore.task.work.inx = i;
+          await sleep(waitSec);
+          if (!(await waitTaskResume(aborted))) return void resolve();
+          this.askStore.insert(ques[i]), this.askStore.task.work.inx = i;
           // 修复：原脚本只读 window._aiQIdx 从不写入，导致每道题的日志都打印「第 1 题」
           window._aiQIdx = i;
-          let data = await getAnswers(ques[i], iframeWindow);
-          if (stopIfAborted("检测到已手动切换章节，中止本章答题")) return void resolve();
+          let data = await getAnswers(ques[i], iframeWindow, aborted);
+          if (!(await waitTaskResume(aborted))) return void resolve();
           this.askStore.get(i).allAnswer = data;
           let aiHasAnswer = data.some(function(d) { var a = d.answer; return a && (typeof a === "string" ? a.length > 0 : a.length > 0); });
           aiHasAnswer && aiAnswered++;
-          let tmp = fillAnswer(data, ques[i], Timu[i], iframeWindow);
+          let tmp = await fillAnswer(data, ques[i], Timu[i], iframeWindow, aborted);
+          if (!(await waitTaskResume(aborted))) return void resolve();
           const ansText = flattenAnswers(data).join(" / ");
           tmp
             ? this.askStore.log("第 " + (i + 1) + " 题已写入页面：" + brief(ansText, 200), "success")
@@ -2239,7 +2434,7 @@
           tmp ? (this.askStore.get(i).status = "primary", this.askStore.get(i).answer = tmp, succ++) : (this.askStore.get(i).status = "danger", this.askStore.get(i).answer = "暂无答案"), this.askStore.get(i).dom = Timu[i];
         }
         this.askStore.log("答题阶段完成：共 " + ques.length + " 题，AI 给出答案 " + aiAnswered + " 题，成功写入页面 " + succ + " 题，耗时 " + fmtSec(Date.now() - answerStarted), aiAnswered === ques.length ? "success" : "error");
-        if (stopIfAborted("检测到已手动切换章节，跳过提交")) return void resolve();
+        if (!(await waitTaskResume(aborted))) return void resolve();
         // ★★ 让答案真正写进“页面自己的答案模型”，并在提交前后反复校验 ★★
         // 学习通的校验/提交读的是隐藏域 #answer<qid>，由选项 li 的 onclick=addChoice/addMultipleChoice 写入。
         // 页面提交失败时会执行 location.reload()（见 realwork.html 的 confirmSubmitWork），
@@ -2250,7 +2445,7 @@
           if (!timu) return null;
           // ① 最稳：题内容器里的隐藏答案域 input#answer<qid> —— 它才是页面提交/校验真正读的对象，
           //    用它反推 qid 可以彻底摆脱「判断题 li 上没有 qid / 结构变体」导致的“无法定位”
-          try { const inp = answerInputOf(timu, doc || iframeWindow.document); if (inp) { const q = String(inp.id).slice(6); if (q) return q; } } catch (e) {}
+          try { const inp = answerInputOf(timu); if (inp) return inp.id.slice(6); } catch (e) {}
           // ② 选项 li 上的 qid（li[qid="..." onclick="addChoice(this)"）
           try { const el = timu.querySelector("[qid]"); if (el) { const q = el.getAttribute("qid"); if (q) return q; } } catch (e) {}
           // ③ 外层 .singleQuesId 的 data 属性
@@ -2339,6 +2534,7 @@
             console.log("[答案模型] 全部 " + st0.total + " 道选择题已写入页面答案模型" + (st0.unknown ? "（另有 " + st0.unknown + " 题无法定位，未参与校验）" : ""));
           }
         } catch (e) { console.log("[答案模型] 校验异常:", e); }
+        if (!(await waitTaskResume(aborted))) return void resolve();
         if (this.defaultConfig.autoSubmit) {
           let tempsaved = false;   // 因答案不完整而改为「暂存」：不算失败、不阻止跳章（与关闭自动提交一致）
           // 诊断：哪几题没把答案真正填进页面（填入失败时学习通会弹“您还有未做完的X，确认提交吗？”）
@@ -2422,6 +2618,7 @@
     //   "aborted"  = 期间用户手动切章
     async _tempSaveWork(iframeWindow, ctx) {
       const aborted = ctx && "function" == typeof ctx.aborted ? ctx.aborted : function() { return false; };
+      if (!(await waitTaskResume(aborted))) return "aborted";
       const w = iframeWindow;
       if (!w) return false;
       let fn = null;
@@ -2504,6 +2701,7 @@
     async _submitWork(iframeWindow, ctx) {
       // 返回 true=提交成功 / false=提交失败或需人工 / "aborted"=提交过程中用户手动切章
       const aborted = ctx && "function" == typeof ctx.aborted ? ctx.aborted : function() { return false; };
+      if (!(await waitTaskResume(aborted))) return "aborted";
       const captured = [];
       // ★★ 根因修复（核心）★★
       // 学习通这道「确认提交 / 您还有未做完的X，确认提交吗？」的弹层，是题目页调用 **top.workPop(...)**
@@ -2563,8 +2761,16 @@
         try {
           const oc = w.confirm, oa = w.alert;
           origPopups.push({ w: w, confirm: oc, alert: oa });
-          w.confirm = function(m) { captured.push(String(m == null ? "" : m)); console.log("[提交] confirm:", m, "→ 自动确定"); return true; };
-          w.alert = function(m) { captured.push(String(m == null ? "" : m)); console.log("[提交] alert:", m); };
+          w.confirm = function(m) {
+            if (aborted() || !taskControl.running) return oc.call(w, m);
+            captured.push(String(m == null ? "" : m)); console.log("[提交] confirm:", m, "→ 自动确定"); return true;
+          };
+          w.alert = function(m) {
+            if (aborted()) return oa.call(w, m);
+            captured.push(String(m == null ? "" : m));
+            if (!taskControl.running) return oa.call(w, m);
+            console.log("[提交] alert:", m);
+          };
         } catch (e) { console.log("[提交] 接管弹窗失败:", e); }
       });
       const restorePopups = () => {
@@ -2783,17 +2989,24 @@
       let ok = false, needManual = "", wasAborted = false, lastPopupText = "", unconfirmed = false, failedAny = false, answersBad = false;
       try {
         for (let attempt = 1; attempt <= 2 && !ok && !needManual && !wasAborted; attempt++) {
-          if (aborted()) { wasAborted = true; break; }
+          if (!(await waitTaskResume(aborted))) { wasAborted = true; break; }
           captured.length = 0; clickCounts = {}; popupHits = 0; lastPopupText = ""; refillDeadline = 0;
           const startHref = readFrameHref();
-          const t0 = Date.now(), deadline = t0 + 20e3;
+          let t0 = Date.now();
           let triggered = false;                                  // 是否已成功调用过页面提交入口
           let clickedConfirm = 0;                                 // 本轮真正点到“确定/提交”的次数（正向证据）
           let popupClearedAt = 0;                                 // 确认层被点掉、从界面上消失的时刻
           let sawFail = false;                                    // 本轮是否已捕获到明确的失败提示
-          while (Date.now() < deadline) {
-            if (aborted()) { wasAborted = true; break; }
+          while (true) {
+            const before = Date.now();
+            if (!(await waitTaskResume(aborted))) { wasAborted = true; break; }
+            // 暂停时间不计入本轮提交、补写和弹窗确认的超时。
+            const paused = Date.now() - before;
+            t0 += paused;
+            if (refillDeadline) refillDeadline += paused;
+            if (popupClearedAt) popupClearedAt += paused;
             const el = Date.now() - t0;
+            if (el >= 20e3) break;
             // ★★ 触发提交之前，先确认答案还在页面上 ★★
             //   页面提交失败会 location.reload() 清空答案；若此时不重填就直接触发，页面会拿着空模型走完提交链，
             //   交上去就是一张空白卷（页面照样跳转，于是被误判成“提交成功”）。先补写，补不上就拒绝提交。
@@ -2801,6 +3014,7 @@
             const _ea = ensureAnswers();
             if (_ea === false) { answersBad = true; break; }
             if (_ea === "wait") { await sleepMs(300); continue; }   // 还有题没写进模型 → 本轮不触发提交，下一轮继续补
+            if (aborted() || !taskControl.running) continue;
             // ★ 触发器分三级兜底：函数入口 → submitCheckTimes → 页面上真实的提交按钮
             //   （旧实现只在“全程无任何反应”时才调 submitCheckTimes，且**调用后不再巡检弹层**，
             //     于是 submitCheckTimes 弹出的“未做完/确认提交”框永远没人点 → 提交链卡死，
@@ -2824,6 +3038,7 @@
               if (domBtn) { try { domBtn.click(); triggered = true; console.log("[提交] 已点击页面提交按钮:", sels.join("/")); panelLog("[提交] 第 " + attempt + " 次尝试：已点击页面提交按钮（" + sels.join("/") + "）", "info"); } catch (e) {} }
             }
             // ★ 弹层巡检：仅在主动触发提交后检查并点击，避免误触非预期的页面确认框
+            if (aborted() || !taskControl.running) continue;
             const hit = triggered ? popupCheck() : null;
             if (hit && hit.manual) { needManual = hit.label; break; }
             if (hit) {
@@ -2847,7 +3062,8 @@
           }
           if (needManual || wasAborted || ok || answersBad) break;
           // 等待窗口结束，先看还有什么没走完（★ 失败分支跳出时绝不能在这里被判成成功）
-          const stuck = popupCheck();
+          if (!(await waitTaskResume(aborted))) { wasAborted = true; break; }
+          const stuck = triggered ? popupCheck() : null;
           if (stuck && stuck.manual) { needManual = stuck.label; break; }
           if (sawFail) {
             console.log("[提交] 第 " + attempt + " 次提交失败" + (attempt < 2 ? "，准备重试…" : ""));
@@ -2926,32 +3142,49 @@
         const Timu = _unsafeWindow.document.querySelectorAll(".questionLi");
         if (!Timu)
           return void resolve();
-        let ques = [];
+        const ques = [];
+        let existingCount = 0;
         for (let i = 0; i < Timu.length; i++) {
           let data = getQuestion("2", Timu[i]);
           ques.push(data);
+          if (questionHasAnswer(Timu[i], data.type, _unsafeWindow)) existingCount++;
         }
         this.askStore.reset(), this.askStore.count = ques.length, this.askStore.task.name = "作业";
-        this.askStore.log("开始作业：共 " + ques.length + " 题，模型 " + (this.defaultConfig.aiModel || "默认") + "，答题间隔 " + this.defaultConfig.answerInterval + "s", "info");
-        let succ = 0, aiAnswered = 0;
+        this.askStore.log("开始作业：共 " + ques.length + " 题" + (existingCount ? "，初始检测到已有答案 " + existingCount + " 题（处理时重新检查）" : "") + "，模型 " + (this.defaultConfig.aiModel || "默认") + "，答题间隔 " + this.defaultConfig.answerInterval + "s", "info");
+        let succ = 0, aiAnswered = 0, skipped = 0;
         const answerStarted = Date.now();
         for (let i = 0; i < ques.length; i++) {
+          if (!(await waitTaskResume())) return void resolve();
+          this.askStore.insert(ques[i]), this.askStore.task.work.inx = i;
+          const answered = () => questionHasAnswer(Timu[i], ques[i].type, _unsafeWindow);
+          const skip = () => {
+            this.askStore.get(i).status = "success", this.askStore.get(i).answer = "检测到已有答案，已跳过", this.askStore.get(i).dom = Timu[i];
+            skipped++;
+            this.askStore.log("第 " + (i + 1) + " 题已有答案，跳过写入", "info");
+          };
+          if (answered()) { skip(); continue; }
           const waitSec = Number(this.defaultConfig.answerInterval) || 0;
           this.askStore.log("第 " + (i + 1) + "/" + ques.length + " 题准备中：等待 " + waitSec + "s（答题间隔）后发送 AI 请求", "info");
-          await sleep(waitSec), this.askStore.insert(ques[i]), this.askStore.task.work.inx = i;
+          await sleep(waitSec);
+          if (!(await waitTaskResume())) return void resolve();
+          if (answered()) { skip(); continue; }
           window._aiQIdx = i;
           let data = await getAnswers(ques[i]);
+          if (!(await waitTaskResume())) return void resolve();
+          if (answered()) { skip(); continue; }
+          let tmp = await fillAnswer(data, ques[i], Timu[i], _unsafeWindow);
+          if (tmp === "skipped") { skip(); continue; }
           this.askStore.get(i).allAnswer = data;
           const aiHas = data.some(function(d) { var a = d.answer; return a && (typeof a === "string" ? a.length > 0 : a.length > 0); });
           aiHas && aiAnswered++;
-          let tmp = fillAnswer(data, ques[i], Timu[i], _unsafeWindow);
           const ansText = flattenAnswers(data).join(" / ");
           tmp
             ? this.askStore.log("第 " + (i + 1) + " 题已写入页面：" + brief(ansText, 200), "success")
             : this.askStore.log("第 " + (i + 1) + " 题写入失败（未匹配到选项/页面未接受），AI答案：" + brief(ansText || "(无)", 200), "error");
           tmp ? (this.askStore.get(i).status = "primary", this.askStore.get(i).answer = tmp, succ++) : (this.askStore.get(i).status = "danger", this.askStore.get(i).answer = "暂无答案"), this.askStore.get(i).dom = Timu[i];
         }
-        this.askStore.log("作业答题完成：共 " + ques.length + " 题，AI 给出答案 " + aiAnswered + " 题，成功写入页面 " + succ + " 题，耗时 " + fmtSec(Date.now() - answerStarted), aiAnswered === ques.length ? "success" : "error");
+        const pendingCount = ques.length - skipped;
+        this.askStore.log("作业答题完成：共 " + ques.length + " 题" + (skipped ? "，已有答案跳过 " + skipped + " 题" : "") + "，待答 " + pendingCount + " 题，AI 给出答案 " + aiAnswered + " 题，成功写入页面 " + succ + " 题，耗时 " + fmtSec(Date.now() - answerStarted), skipped === ques.length || aiAnswered === pendingCount ? "success" : "error");
         // ★ 1.2.12：补上 resolve()。旧实现答完从不 resolve ⇒ 调用方 `await homework()` 永远挂起。
         return void resolve();
       });
@@ -2965,10 +3198,13 @@
         this.askStore.log("开始考试答题：模型 " + (this.defaultConfig.aiModel || "默认") + "，答题间隔 " + this.defaultConfig.answerInterval + "s", "info");
         let data = getQuestion("3", _unsafeWindow.document.body);
         this.askStore.insert(data), this.askStore.task.work.inx = 0;
+        if (!(await waitTaskResume())) return void resolve();
         window._aiQIdx = 0;
         let data1 = await getAnswers(data);
+        if (!(await waitTaskResume())) return void resolve();
         this.askStore.get(0).allAnswer = data1;
-        let tmp = fillAnswer(data1, data, document.getElementsByClassName("mark_table")[0], _unsafeWindow);
+        let tmp = await fillAnswer(data1, data, document.getElementsByClassName("mark_table")[0], _unsafeWindow);
+        if (!(await waitTaskResume())) return void resolve();
         const ansText = flattenAnswers(data1).join(" / ");
         tmp
           ? this.askStore.log("第 1 题已写入页面：" + brief(ansText, 200), "success")
@@ -2996,6 +3232,7 @@
         const waitSec = Number(this.defaultConfig.answerInterval) || 0;
         this.askStore.log("等待 " + waitSec + "s 后自动切换到下一题", "info");
         await sleep(waitSec);
+        if (!(await waitTaskResume())) return void resolve();
         const nextButton = $('.nextDiv .jb_btn:contains("下一题")');
         nextButton ? nextButton.click() : (this.askStore.log("已完成答题，请自行检查答案填写后自行提交", "success"), this.askStore.task.status = "已完成答题，请自行检查答案填写后自行提交");
         // ★ 1.2.12：补上 resolve()。旧实现正常路径从不 resolve ⇒ 调用方 `await exam()` 永远挂起，
@@ -3052,12 +3289,13 @@
         break;
       }
       const cxModel = new Cx();
+      ensureTaskControlButton();
       cxModel.askStore.log("脚本初始化成功！", "success");
       // 构建标识：用于从 F12 控制台直接确认“当前实际运行的到底是哪一版脚本”，
       // 专门解决“本地明明改好了、篡改猴里却还是旧副本”的排查难题
-      const BUILD_TAG = "1.2.16-20261221a";
+      const BUILD_TAG = "1.2.17-20261223a";
       try {
-        console.log("[构建] 学习通AI助手 已加载 | version=1.2.16 build=" + BUILD_TAG + " | 特征: 结合网页正文上下文(extractPageContext/<page_context>) / 路径白名单守卫(ALLOWED_PATHS) / 新版考试页(整卷预览)面板挂载 / UEditor HTML转义防XSS(escapeHtml) / API Key密码遮罩 / safeUrl拒绝内嵌凭证 / 提交触发后才巡检弹层 / 全帧递归找确认弹层 / 确定性直写答案模型#answer<qid>");
+        console.log("[构建] 学习通AI助手 已加载 | version=1.2.17 build=" + BUILD_TAG + " | 特征: 开始暂停任务按钮 / 作业重进跳过已有答案 / 结合网页正文上下文(extractPageContext/<page_context>) / 路径白名单守卫(ALLOWED_PATHS) / 新版考试页(整卷预览)面板挂载 / UEditor HTML转义防XSS(escapeHtml) / API Key密码遮罩 / safeUrl拒绝内嵌凭证 / 提交触发后才巡检弹层 / 全帧递归找确认弹层 / 确定性直写答案模型#answer<qid>");
       } catch (e) {}
       // ===== 章节任务调度（支持“手动切章抢占”）=====
       // runningTask  是否有章节任务正在执行
@@ -3108,6 +3346,8 @@
         };
         let submitFailedThisRound = false, doneChapterUrl = null;
         try {
+        if (!taskControl.running) cxModel.askStore.log("已就绪：点击右下角「开始任务」后开始自动学习，随时可暂停", "info");
+        if (!(await waitTaskResume(aborted))) return;
         var _a, _b, _c, _d, _e;
         await waitElementLoaded(_self, "#iframe");
         if (aborted()) return bail();
@@ -3124,6 +3364,7 @@
         let jobList = _self1.document.querySelectorAll(".ans-job-icon") || [];
         for (let i = 0; i < jobList.length; i++) {
           if (aborted()) { bail(); break; }
+          if (!(await waitTaskResume(aborted))) return;
           const item = jobList[i];
           if ((_a = item.parentElement) == null ? void 0 : _a.classList.contains("ans-job-finished")) {
             const iframe = (_b = item.parentElement) == null ? void 0 : _b.querySelector("iframe");
@@ -3185,6 +3426,7 @@
         }
         cxModel.askStore.log("本节任务点处理完毕，等待 " + formStore.forminput.interval + "s（章节间隔）后检查是否跳章", "info");
         await sleep(formStore.forminput.interval);
+        if (!(await waitTaskResume(aborted))) return;
         if (aborted()) return bail();
         const curChapterUrl = readChapterUrl() || startChapterUrl;
         // 只有“整轮都停留在本节”才算真正处理完；若期间地址已变（按规范化后比对，忽略会话令牌抖动），
@@ -3287,11 +3529,17 @@
         cxModel1.askStore.log("自动答题已关闭，跳过本次作业", "success");
         break;
       }
-      cxModel1.askStore.log("脚本初始化成功！", "success"), await( cxModel1.homework());
+      ensureTaskControlButton();
+      cxModel1.askStore.log("脚本初始化成功！", "success");
+      cxModel1.askStore.log("作业页已就绪：" + (taskControl.running ? "将自动开始，可随时暂停" : "点击右下角按钮开始或继续") + "；已有答案的题目会自动跳过", "info");
+      runControlledTask(() => cxModel1.homework());
       break;
     case "/exam-ans/exam/test/reVersionTestStartNew":
       const cxModel2 = new Cx();
-      await( cxModel2.exam()), cxModel2.askStore.log("脚本初始化成功！", "success");
+      ensureTaskControlButton();
+      cxModel2.askStore.log("脚本初始化成功！", "success");
+      cxModel2.askStore.log("考试页已就绪：" + (taskControl.running ? "将自动开始，可随时暂停" : "点击右下角按钮开始或继续"), "info");
+      runControlledTask(() => cxModel2.exam());
       break;
     case "/exam-ans/mooc2/exam/preview":
     case "/mooc-ans/mooc2/exam/preview":
