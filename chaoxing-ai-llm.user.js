@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         学习通AI学习助手
 // @namespace    https://github.com/March-OwO
-// @version      1.2.17
+// @version      1.2.18
 // @author       March
 // @description  学习通AI助手，使用AI大语言模型(默认DeepSeek)答题，任务点自动跳转，视频文档全自动，支持结合网页上下文答题。
 // @match        *://*.chaoxing.com/*
@@ -220,6 +220,96 @@
       syncTaskControlButton();
       try { askStoreRef && askStoreRef.log("本次任务已结束；如需重跑，点击「开始任务」", "info"); } catch (e) {}
     }
+  };
+  // ===== 切换到学习通旧版 =====
+  const isOldVersionPage = (url) => {
+    if (url.pathname.endsWith("/work/doHomeWorkNew")) return true;
+    if (url.pathname.endsWith("/mooc2/work/dowork")) return false;
+    return url.searchParams.get("mooc2") === "0" || url.pathname.endsWith("/mycourse/studentcourse");
+  };
+  const canSwitchVersion = url => /^https?:$/.test(url.protocol) && /^mooc[12](?:-ans)?\.chaoxing\.com$/.test(url.host)
+    && !url.username && !url.password && !isOldVersionPage(url);
+  const oldVersionUrl = (url) => {
+    if (!canSwitchVersion(url)) return null;
+    if (url.pathname.endsWith("/mycourse/studentstudy")) {
+      const chapter = new URL(url.href);
+      chapter.searchParams.set("mooc2", "0");
+      return chapter.href;
+    }
+    if (!/\/(?:mycourse\/stu|mooc2\/work\/dowork)$/.test(url.pathname)) return null;
+    const p = url.searchParams;
+    const course = p.get("courseId") || p.get("courseid");
+    const clazz = p.get("clazzid") || p.get("clazzId") || p.get("classid") || p.get("classId");
+    if (!/^\d+$/.test(course) || !/^\d+$/.test(clazz)) return null;
+    return "https://mooc1.chaoxing.com/visit/stucoursemiddle?courseid=" + course + "&clazzid=" + clazz;
+  };
+  const oldVersionNotice = message => ElementPlus.ElNotification({
+    title: "旧版学习通", message, type: "warning", duration: 9000
+  });
+  const ensureOldVersionButton = (cx) => {
+    const w = _unsafeWindow, doc = w.document;
+    if (w !== w.top || !canSwitchVersion(new URL(w.location.href))) return;
+    const existing = doc.getElementById("cx-old-version-btn");
+    if (existing) return existing;
+    const btn = doc.createElement("button");
+    btn.id = "cx-old-version-btn";
+    btn.type = "button";
+    btn.textContent = "切换到旧版";
+    btn.title = "新版保存或提交异常时使用；作答页将在新标签打开旧版";
+    btn.style.cssText = "position:fixed;right:76px;bottom:20px;z-index:100000;padding:10px 16px;border:0;border-radius:20px;color:white;background:#526477;cursor:pointer";
+    let pendingUrl = "";
+    btn.addEventListener("click", async () => {
+      if (btn.disabled) return;
+      btn.disabled = true;
+      try {
+        const url = new URL(w.location.href);
+        if (!canSwitchVersion(url)) return;
+        if (pendingUrl) {
+          const unchanged = pendingUrl === url.href;
+          pendingUrl = "";
+          btn.textContent = "切换到旧版";
+          if (unchanged) {
+            w.open(oldVersionUrl(url), "_blank", "noopener,noreferrer");
+            return;
+          }
+        }
+        const work = url.pathname.endsWith("/mooc2/work/dowork");
+        const chapter = url.pathname.endsWith("/mycourse/studentstudy");
+        if (!work && !chapter) {
+          if (typeof w.backToOld === "function") return w.backToOld();
+          const native = doc.querySelector('a[onclick*="backToOld"], a.backOld');
+          if (native) return native.click();
+        }
+        const target = oldVersionUrl(url);
+        if (!target) return oldVersionNotice("没有可确认的旧版地址。请保留当前页，从课程首页使用学校提供的旧版入口。");
+        if (!work && !chapter) { w.location.href = target; return; }
+        // 作答页保留在原标签，跨域课程入口只带课程和班级编号。
+        if (chapter) setTaskRunning(false);
+        let message = "旧版章节不支持自动答题。请先核实当前测验的保存和提交状态。";
+        if (work) {
+          if (!w.confirm("将暂停自动答题并尝试暂存，不会提交。是否继续？")) return;
+          setTaskRunning(false);
+          const hasWork = Array.from(doc.querySelectorAll(".questionLi")).some(el => questionHasAnswer(el, null, w));
+          const saved = hasWork && await cx._tempSaveWork(w, { manual: true, aborted: () => w.location.href !== url.href });
+          if (saved === "aborted" || w.location.href !== url.href) return;
+          message = saved === true ? "页面已提示暂存成功。请从旧版课程中重新打开这份作业。"
+            : "未确认暂存成功，旧版可能没有当前答案。请保留原页，先手动备份答案。";
+        }
+        if (!w.confirm(message + "\n在新标签打开旧版并保留当前页？")) return;
+        // 等待暂存回执可能耗尽浏览器允许开新标签的用户手势。
+        if (w.navigator?.userActivation?.isActive === false) {
+          pendingUrl = url.href;
+          btn.textContent = "点击打开旧版";
+          oldVersionNotice("原页已保留。请再点一次「点击打开旧版」以打开新标签。");
+          return;
+        }
+        w.open(target, "_blank", "noopener,noreferrer");
+      } catch (e) {
+        oldVersionNotice("无法安全切换，请保留当前页面，手动保存并核对答案。");
+      } finally { btn.disabled = false; }
+    });
+    (doc.body || doc.documentElement).appendChild(btn);
+    return btn;
   };
   // 同时兼容完整接口地址（.../chat/completions）与 base 地址（.../v1）
   const apiBase = (apiUrl) => (apiUrl || DEFAULT_API_URL).trim().replace(/\/+$/, "").replace(/\/(?:chat\/completions|models)$/i, ""),
@@ -1936,31 +2026,113 @@
     let server = new ServerApi(windowz);
     // AI 模式：调用大模型获取答案
     return Promise.all([server.getAnswer(questionData, aborted)]);
+  }, oldQuestion = (html) => {
+    const typeField = html.querySelector('input[name^="answertype"]');
+    const type = typeField?.value;
+    const title = html.querySelector(".fontLabel, .Zy_TItle, .mark_name");
+    const question = cl(removeHtml(title?.innerHTML || "")).trim();
+    const qid = typeField?.name.match(/^answertype(\d+)$/)?.[1] || html.getAttribute("data");
+    const options = [], inputs = [];
+    if (["0", "1", "3"].includes(type)) {
+      for (const input of html.querySelectorAll('li input[type="radio"], li input[type="checkbox"]')) {
+        const li = input.closest("li");
+        const label = li.querySelector(".after, .answer_p");
+        let text = removeHtml((label || li).innerHTML).trim();
+        // 只去掉有分隔符的选项编号，Apple、B2B 等原文不能截掉首字母。
+        if (!label) text = text.replace(/^[A-Z](?:[.．、:：)）]\s*|\s+)/, "");
+        if (type === "3") {
+          const truth = /^(?:正确|对|是|真|true|t|ri|√)$/i, falsity = /^(?:错误|错|否|假|false|f|wr|×)$/i;
+          if (truth.test(text) || falsity.test(text)) text = truth.test(text) ? "正确" : "错误";
+          else if (truth.test(input.value) || falsity.test(input.value)) text = truth.test(input.value) ? "正确" : "错误";
+          else if (!text) text = inputs.length ? "错误" : "正确";
+        }
+        inputs.push(input);
+        options.push(text);
+      }
+    }
+    const supported = !!question && (["2", "4", "5", "6", "7"].includes(type)
+      ? !!html.querySelector("textarea, iframe[id*='ueditor']")
+      : options.length >= 2 && options.every(Boolean) && new Set(options).size === options.length);
+    return { question, type, qid, inputs, options, supported, workType: "old" };
+  }, fillOldChoice = async (q, html, answers) => {
+    const indices = answers.map(a => q.options.indexOf(a));
+    if (!indices.length || indices.includes(-1) || (q.type !== "1" && indices.length !== 1)) return false;
+    const selected = indices.map(i => q.inputs[i]);
+    if (selected.some(el => !el.isConnected || el.disabled)) return false;
+    for (const el of selected) if (!el.checked) el.click();
+    await sleepMs(150);
+    if (!q.inputs.every(el => el.isConnected && el.checked === selected.includes(el))) return false;
+    const fields = answerFieldsOf(html);
+    if (!fields.length) {
+      // 没有隐藏模型的原生表单必须能序列化出所选值。
+      return selected.every(el => el.form && el.name && new FormData(el.form).getAll(el.name).includes(el.value));
+    }
+    const values = selected.map(el => el.value).sort().join("");
+    const letters = indices.sort((a,b) => a-b).map(i => String.fromCharCode(65 + i)).join("");
+    return fields.every(el => {
+      const value = el.value.replace(/[\s,，;|]/g, "");
+      return !!value && (value === letters || value === values);
+    });
   }, fillAnswer = async (answer, questionData, html, iframeWindow, aborted) => {
     answer = answer.filter((item) => item.answer.length > 0), console.log(answer);
+    const old = questionData.workType === "old";
+    if (old && questionData.inputs.length) {
+      if (!(await waitTaskResume(aborted)) || !html.isConnected) return false;
+      if (questionHasAnswer(html, questionData.type, iframeWindow)) return "skipped";
+      const answers = flattenAnswers(answer);
+      return await fillOldChoice(questionData, html, answers) ? answers : false;
+    }
     // 等编辑器就绪后再检查暂停和已有答案，避免延迟回调在切章后清空或写入。
     let editors = [];
     if (answer.length && ["2", "4", "5", "6", "7", "9"].includes(questionData.type)) {
       try {
-        editors = Array.from(html.querySelectorAll("textarea"), el => iframeWindow.UE.getEditor(el.name));
+        const areas = Array.from(html.querySelectorAll("textarea"));
+        if (old && !iframeWindow.UE && areas.length) {
+          editors = areas.map(el => ({
+            ready: cb => cb(),
+            setContent(value) {
+              const text = document.createElement("textarea");
+              text.innerHTML = value.replace(/<br>/g, "\n");
+              el.value = text.value;
+              el.dispatchEvent(new Event("input", { bubbles:true }));
+              el.dispatchEvent(new Event("change", { bubbles:true }));
+            },
+            getContent: () => escapeHtml(el.value)
+          }));
+        } else {
+          const names = areas.map(el => el.name || el.id);
+          if (old && !names.length && /^\d+$/.test(questionData.qid)) {
+            html.querySelectorAll("iframe[id*='ueditor']").forEach((_, i) => names.push("answerEditor" + questionData.qid + (i + 1)));
+          }
+          editors = names.map(name => iframeWindow.UE.getEditor(name));
+        }
         const ready = Promise.all(editors.map(ed => new Promise(resolve => ed.ready(() => resolve(true)))));
         if (!(await Promise.race([ready, sleepMs(10000).then(() => false)]))) return false;
       } catch (e) { console.warn("[答题] 编辑器未就绪:", e); return false; }
     }
     if (!(await waitTaskResume(aborted))) return false;
-    if (questionData.workType === "zy" && questionHasAnswer(html, questionData.type, iframeWindow)) return "skipped";
+    if (old && !html.isConnected) return false;
+    if ((old || questionData.workType === "zy") && questionHasAnswer(html, questionData.type, iframeWindow, old ? editors : [])) return "skipped";
     for (let i = 0; i < answer.length; i++) {
       if ("string" == typeof answer[i].answer) {
         if (-1 !== answer[i].answer.indexOf("付费题库") || -1 !== answer[i].answer.indexOf("暂无答案") || "略" == answer[i].answer)
           continue;
         answer[i].answer = [answer[i].answer];
       }
+      if (old && editors.length !== answer[i].answer.length) return false;
       let tmp = setAnswer(answer[i].answer, questionData, html, iframeWindow, editors);
+      if (old && tmp) {
+        if (questionData.qid && typeof iframeWindow.syncAnswer === "function") iframeWindow.syncAnswer(questionData.qid, questionData.type);
+        await sleepMs(150);
+        const norm = v => removeHtml(v).replace(/\s+/g, " ").trim();
+        if (!html.isConnected || !editors.every((ed, i) => norm(ed.getContent()) === norm(escapeHtml(answerText(tmp[i]))))) return false;
+      }
       if (tmp)
         return tmp;
     }
     return false;
-  }, setAnswer = (answer, questionData, html, iframeWindow, editors) => {
+  }, answerText = value => (value || "").replace(/第.空:/g, "").trim(),
+  setAnswer = (answer, questionData, html, iframeWindow, editors) => {
     switch (questionData.type) {
       case "0":
       case "1": {
@@ -2073,7 +2245,7 @@
       case "7":
         if (!editors.length) return false;
         for (let index = 0; index < Math.min(editors.length, answer.length); index++) {
-          const plain = (answer[index] || "").replace(/第.空:/g, "").trim();
+          const plain = answerText(answer[index]);
           try { editors[index].setContent(escapeHtml(plain).replace(/\r?\n/g, "<br>")); }
           catch (e) { console.warn("[答题] 编辑器写入失败:", e); return false; }
         }
@@ -2125,7 +2297,7 @@
   },
   answerInputOf = timu => answerFieldsOf(timu).find(el => /^answer\d+$/.test(el.id)) || null,
   // 判断一道题是否已有作答：用于作业页重新打开时跳过已答题目，避免重复调用 AI / 覆盖原答案。
-  questionHasAnswer = (timu, type, win) => {
+  questionHasAnswer = (timu, type, win, readyEditors = []) => {
     if (!timu) return false;
     const t = String(type == null ? "" : type);
     const placeholderRe = /^(?:请输入答案?|请填写答案?|请选择|请作答|请在此作答|输入答案|作答区|暂无答案|未作答)[\s.。…:：]*$/;
@@ -2148,6 +2320,8 @@
       if (timu.querySelector(".num_option.on, .num_option_dx.on, .answerBg.on, .answerBg.selected")) return true;
     } catch (e) {}
     if (t === "0" || t === "1" || t === "3") return false;
+    // 旧版编辑器就绪后可能还未同步到 textarea，写入前也要检查实例内容。
+    if (readyEditors.some(ed => hasText(ed.getContent()))) return true;
     // 3) 填空 / 简答等文本题：textarea、可编辑区域、UEditor iframe 与实例内容
     try {
       const editables = timu.querySelectorAll("textarea, [contenteditable='true']");
@@ -2544,17 +2718,18 @@
           if (aiAnswered / ques.length < 0.5 && ques.length > 2) {
             // ★ 覆盖率过低（多为 API 异常 / 多数题目没取到答案）→ 不再判「提交失败」，
             //   改为与「关闭自动提交」完全一致：调页面原生「临时保存」暂存已有答案，
-            //   不算失败、也不阻止跳章（答案已入库不会丢），稍后手动补答并提交即可。
+            //   只有收到明确的暂存成功回执后才允许跳章。
             const tLow = Date.now();
             this.askStore.log("AI答案覆盖率过低，改为调用页面「临时保存」暂存，等待页面回执…", "info");
             const savedLow = await this._tempSaveWork(iframeWindow, ctx);
             if ("aborted" === savedLow) return void resolve();
-            tempsaved = true;
+            tempsaved = savedLow === true;
+            this.askStore.submitFailed = !tempsaved;
             this.askStore.log(savedLow === true
               ? "AI答案覆盖率过低(" + aiAnswered + "/" + ques.length + ")，未提交；已调用页面「临时保存」暂存当前答案（耗时 " + fmtSec(Date.now() - tLow) + "，请稍后手动补充并提交）"
               : savedLow === "unknown"
                 ? "AI答案覆盖率过低(" + aiAnswered + "/" + ques.length + ")，未提交；已请求页面「临时保存」暂存（等待 " + fmtSec(Date.now() - tLow) + " 未确认，请稍后核对）"
-                : "AI答案覆盖率过低(" + aiAnswered + "/" + ques.length + ")，未提交；本页没有暂存入口，答案仅保留在当前页面，请手动提交",
+                : "AI答案覆盖率过低(" + aiAnswered + "/" + ques.length + ")，未提交；暂存失败或无暂存入口，请保留页面并手动检查",
               "error");
           } else {
             // 把「答案模型状态查询 / 重填」一并交给提交环节：页面刷新会清空答案，提交前必须能自查自补
@@ -2570,6 +2745,9 @@
               //   不算失败、也不阻止跳章（答案已入库不会丢），可稍后手动补答并提交。
               tempsaved = true;
               this.askStore.log("本章有题目未取得答案，未提交空白卷；已调用页面「临时保存」暂存当前答案（提交尝试耗时 " + submitCost + "），请稍后手动补充并提交", "error");
+            } else if ("failed-saved" === submitted) {
+              this.askStore.submitFailed = true;
+              this.askStore.log("提交未成功，已确认暂存。请检查提交状态，必要时从旧版入口处理。", "error");
             } else if ("unconfirmed" === submitted) {
               this.askStore.submitFailed = true, this.askStore.log("未能确认提交结果（已等待 " + submitCost + "），已停止自动跳章，请手动确认本章提交状态", "error");
             } else {
@@ -2580,7 +2758,7 @@
           //   `resolve()` 会跟在最后那个 else 的语句里 → 前两个分支永不 resolve（Promise 永久挂起、轮询死锁），
           //   这正是历史上踩过的坑（见关闭自动提交分支的同类注释）。
           if (this.askStore.submitFailed) {
-            this.askStore.task.status = "提交失败，请手动提交";
+            this.askStore.task.status = "请核对保存和提交状态，已停止跳章";
           } else if (tempsaved) {
             this.askStore.task.status = "已暂存(未提交)，AI覆盖:" + aiAnswered + "/" + ques.length + (aiAnswered < ques.length ? " 填入:" + succ : "");
           } else {
@@ -2594,13 +2772,14 @@
           this.askStore.log("自动提交已关闭，调用页面「临时保存」暂存答案，等待页面回执…", "info");
           const saved = await this._tempSaveWork(iframeWindow, ctx);
           if ("aborted" === saved) return void resolve();
-          this.askStore.task.status = "已暂存(未提交)，AI覆盖:" + aiAnswered + "/" + ques.length + (aiAnswered < ques.length ? " 填入:" + succ : "");
+          this.askStore.submitFailed = saved !== true;
+          this.askStore.task.status = saved === true ? "已暂存(未提交)，AI覆盖:" + aiAnswered + "/" + ques.length : "暂存未确认，已停止跳章";
           this.askStore.log(saved === true
             ? "已完成答题；未开启自动提交，已调用页面「临时保存」暂存答案（耗时 " + fmtSec(Date.now() - tSave) + "，请稍后手动提交）"
             : saved === "unknown"
               ? "已完成答题；未开启自动提交，已请求页面「临时保存」暂存（等待 " + fmtSec(Date.now() - tSave) + " 未确认，请稍后核对后再手动提交）"
-              : "已完成答题；未开启自动提交，但本页没有暂存入口，答案仅保留在当前页面，请手动提交",
-            saved === false ? "error" : "success");
+              : "已完成答题；未开启自动提交，暂存失败或无暂存入口，请保留页面并手动检查",
+            saved === true ? "success" : "error");
           resolve();
         }
       });
@@ -2611,28 +2790,29 @@
     //   → success(data){ if(data.status){ alert("保存成功！"); setTimeout(reload, 1000) } else alert(data.msg) }
     //   → complete(){ tempSave=false; $("#tempsave").text("暂时保存") }   ← 这是可靠的「已结束」信号
     //   注意：noSubmit() 内有 `if(tempSave) return;` 防重，且结束后会把 tempSave 复位。
-    // ★★ 返回三态（旧实现无条件 return true = 会谎报「已暂存」而答案其实没入库）：
-    //   true       = 已拿到**正向回执**（捕获到「保存成功！」/ #tempsave 文案从「正在暂存...」复位）
+    // 暂存结果：
+    //   true       = 捕获到本次明确的保存成功提示，按钮复位只能说明请求结束。
     //   false      = 未找到暂存入口；或拿到**明确失败**文案（failRe 命中 data.msg）
-    //   "unknown"  = 入口已触发，但窗口内没等到任何回执（响应慢/被 reload 打断）→ 不判失败，由调用方按「已暂存(未确认)」处理
+    //   "unknown"  = 入口已触发但无法确认结果，不能据此自动跳章
     //   "aborted"  = 期间用户手动切章
     async _tempSaveWork(iframeWindow, ctx) {
       const aborted = ctx && "function" == typeof ctx.aborted ? ctx.aborted : function() { return false; };
-      if (!(await waitTaskResume(aborted))) return "aborted";
+      if (aborted() || (!ctx?.manual && !(await waitTaskResume(aborted)))) return "aborted";
       const w = iframeWindow;
       if (!w) return false;
+      if (w.tempSave === true) return "unknown";
       let fn = null;
       try { fn = w.noSubmit; } catch (e) {}
       let btn = null;                        // 兜底：部分模板把暂存做成真实按钮
       // ⚠️ 只认「暂存」语义的入口：#tempsave（真机实测的暂存按钮 id）、onclick 指向 noSubmit 的元素。
       //   旧实现把 .btnSave 也一并选进来 —— 它在真机页面里是【提交】按钮（btnBlueSubmit 失败提示用它定位），
       //   一旦 noSubmit 不存在就会把「暂存」误点成「提交」，故移除。
-      try { btn = w.document && w.document.querySelector("#tempsave, [onclick*='noSubmit']"); } catch (e) {}
+      try { btn = w.document && w.document.querySelector("#tempsave, [onclick*='noSubmit(']"); } catch (e) {}
       if (!btn) {
         // ★ 灰度模板（如 mooc1-gray.*）可能换了 id/类名 → 按【精确文案】找暂存入口。
         //   只认「暂时保存 / 暂存」，绝不认模糊的「保存」二字，避免误点其它控件。
         try {
-          const cands = w.document.querySelectorAll("a, button, span, div, input[type=button]");
+          const cands = w.document.querySelectorAll("a, button, input[type=button]");
           for (let i = 0; i < cands.length; i++) {
             const t = String(cands[i].textContent || cands[i].value || "").replace(/\s+/g, "");
             if ("暂时保存" === t || "暂存" === t) { btn = cands[i]; break; }
@@ -2643,15 +2823,11 @@
       if (!hasFn && !btn) { console.log("[暂存] 本页未提供 noSubmit()/暂存按钮，答案仅保留在当前页面"); panelLog("[暂存] 本页未提供 noSubmit()/暂存按钮，答案仅保留在当前页面", "error"); return false; }
       if (aborted()) return "aborted";
 
-      // ★ 哨兵：暂存完成的判定信号有三条（任一命中即算成功），都必须排除「调用前就存在的旧状态」
-      //   ① /works 的 success 回调 alert「保存成功！」（用哨兵窗口捕获，避免误读页面上残留/其它 alert）
-      //   ② saveWork() 的 complete() 把 #tempsave 文案复位（"正在暂存..." → "暂时保存"）
-      //   ③ （失败）alert(data.msg) —— 用 failRe 判定
+      if (!hasFn && (btn.disabled || btn.type === "submit" || /(?:btnBlueSubmit|submitCheckTimes|submitWork)\s*\(/i.test(btn.getAttribute("onclick") || ""))) return false;
+      // 只看本轮暂存的回执，不把原有的按钮文案当成保存成功。
       const sentinel = "__cxTempSaveSentinel__";
       const cap = { alerts: [], softFail: "" };
       w[sentinel] = cap;
-      const readBtnTxt = () => { try { return String((w.document && w.document.querySelector("#tempsave") || {}).textContent || "").replace(/\s+/g, ""); } catch (e) { return ""; } };
-      const txtBefore = readBtnTxt();          // 调用前的文案（正常为「暂时保存」，页面可能还没渲染出来 → 空）
       const beforeAlerts = cap.alerts.length;
 
       // 暂存成功/失败页可能弹原生 alert 阻塞脚本 → 临时静音，但**内容要记进哨兵**（这是正向/失败证据）
@@ -2672,7 +2848,7 @@
       // ★ 有界等待回执（最多 TEMPSAVE_WAIT_MS）：saveWork() 是 ajax，成功后 1s 才 reload，
       //   必须在 reload 之前把结论记下来（reload 后 DOM/变量全没了）。
       const TEMPSAVE_WAIT_MS = 8000, POLL = 250;
-      const okRe = /保存成功|暂存成功/;
+      const okRe = /^(?:答案|作业)?(?:临时保存|保存|暂存)成功[！!。.]?$/;
       // 暂存失败文案：沿用 _submitWork 里 failRe 的核心项（此处不能跨作用域复用其局部变量，故局部定义精简版）
       const saveFailRe = /(提交失败|作业提交失败|保存失败|出错|异常|请重试|未成功|服务器繁忙|系统繁忙|网络异常|操作失败|账号发生异常|请刷新页面后重试|超过教师限制字数|字数未达到|只能录入不能粘贴)/;
       let ok = false, hardFail = "";
@@ -2683,23 +2859,20 @@
         const bad = cap.alerts.slice(beforeAlerts).filter(function(m) { return saveFailRe.test(m); })[0];
         if (bad) { hardFail = bad; break; }
         // ② 正向：alert 出现「保存成功」/「暂存成功」
-        if (cap.alerts.slice(beforeAlerts).some(function(m) { return okRe.test(m); })) { ok = true; break; }
-        // ③ 正向：按钮文案已从「正在暂存...」复位（complete 回调的副作用）
-        const nowTxt = readBtnTxt();
-        if (nowTxt && "正在暂存" !== nowTxt && (txtBefore ? nowTxt === txtBefore : ("暂时保存" === nowTxt || "暂存" === nowTxt))) { ok = true; break; }
+        if (cap.alerts.slice(beforeAlerts).some(m => okRe.test(m.trim()))) { ok = true; break; }
         await sleepMs(POLL);
       }
       try { w.alert = origAlert; } catch (e) {}
       try { delete w[sentinel]; } catch (_) {}
       if (hardFail) { console.log("[暂存] 页面返回失败:", hardFail); panelLog("[暂存] 页面返回失败：" + brief(hardFail, 160), "error"); return false; }
       if (ok) { console.log("[暂存] 已确认页面临时保存成功（noSubmit/saveWork，正向回执）"); panelLog("[暂存] 页面已确认保存成功（noSubmit/saveWork 回执），耗时 " + fmtSec(Date.now() - waitStarted), "success"); return true; }
-      console.log("[暂存] 已触发暂存但 " + (TEMPSAVE_WAIT_MS / 1000) + "s 内未确认结果（响应慢或被 reload 打断）→ 按「已暂存(未确认)」处理");
-      panelLog("[暂存] 已触发，但等待 " + (TEMPSAVE_WAIT_MS / 1000) + "s 未收到确认（响应慢或被页面刷新打断）→ 按「已暂存(未确认)」处理", "error");
+      panelLog("[暂存] 等待 " + (TEMPSAVE_WAIT_MS / 1000) + "s 未收到确认，请保留页面并手动核对", "error");
       return "unknown";
     }
     // 提交章节测验：接管页面弹窗 + 真实点击弹层确认 + 等到提交结果，返回是否提交成功
     async _submitWork(iframeWindow, ctx) {
-      // 返回 true=提交成功 / false=提交失败或需人工 / "aborted"=提交过程中用户手动切章
+      // true=提交成功；tempsaved=缺答改暂存；failed-saved=提交失败后已暂存；
+      // unconfirmed=结果不明；false=需人工；aborted=用户切章。
       const aborted = ctx && "function" == typeof ctx.aborted ? ctx.aborted : function() { return false; };
       if (!(await waitTaskResume(aborted))) return "aborted";
       const captured = [];
@@ -2784,8 +2957,8 @@
       //   它们不会走提交、也不会留弹层，脚本等满 20s 只能落到 unconfirmed。把文案点名才能在日志里说清原因。
       //   注意用长句（避免与页面静态说明文字误撞，例如「最多选2项」这类提示就不加进来）。
       const failRe = /(提交失败|作业提交失败|提交出错|提交异常|请重试|未成功|服务器繁忙|系统繁忙|网络异常|操作失败|保存失败|账号发生异常|请刷新页面后重试|答案超过教师限制字数|答案字数未达到教师设置的最少字数要求|只能录入不能粘贴)/;
-      const okRe = /(提交成功|已提交|提交完成|作答已提交|保存成功|重新作答|查看答案)/;              // 用于原生弹窗文本
-      const okPageRe = /(提交成功|答案已保存|已提交成功|提交完成)/;                                   // 用于页面文本（必须收紧：页面里到处是“已完成”“重新作答”等静态文案）
+      const okRe = /^(?:作业|测验|作答)?(?:提交成功|已提交|提交完成|已提交成功)[！!。.]?$/;
+      const okPageRe = /^(?:作业|测验|作答)?(?:提交成功|已提交成功|提交完成)[！!。.]?$/m;
       const unfinishedRe = /(未做完|未完成|还有\s*\d*\s*题)/;                                        // “还有未做完的题”类确认框
       const confirmRe = /(确认提交|未做完|提交吗|是否提交|确定提交)/;                                 // 任意模板的“确认层”文案特征
       const okBtnRe = /^(提交|确定|确认|是|继续|好的|好|OK|Ok|ok|立即提交)$/;                          // 确认按钮文案
@@ -2855,13 +3028,13 @@
         return null;
       };
       const GANLINE = /(未达到及格线|不及格|低于及格)/;
-      let clickCounts = {}, popupHits = 0;
+      let clickCounts = {};
       const firePopup = (label, txt, btn, btnName) => {
         btnName = btnName || "确定";
         const sig = label + "|" + txt;
         const cnt = clickCounts[sig] || 0;
         const shouldClick = cnt < 2;
-        if (shouldClick) { clickCounts[sig] = cnt + 1; popupHits++; }
+        if (shouldClick) clickCounts[sig] = cnt + 1;
         if (shouldClick) {
           console.log("[提交] 检测到页面弹层(" + label + "):", txt || "(无文案)",
             unfinishedRe.test(txt) ? "【未做完确认框】" : "", btn ? "→ 已自动点击“" + btnName + "”" : "(未找到" + btnName + "按钮)");
@@ -2986,16 +3159,15 @@
         return "wait";
       };
 
-      let ok = false, needManual = "", wasAborted = false, lastPopupText = "", unconfirmed = false, failedAny = false, answersBad = false;
+      let ok = false, needManual = "", wasAborted = false, unconfirmed = false, failedAny = false, answersBad = false;
       try {
         for (let attempt = 1; attempt <= 2 && !ok && !needManual && !wasAborted; attempt++) {
           if (!(await waitTaskResume(aborted))) { wasAborted = true; break; }
-          captured.length = 0; clickCounts = {}; popupHits = 0; lastPopupText = ""; refillDeadline = 0;
+          captured.length = 0; clickCounts = {}; refillDeadline = 0;
           const startHref = readFrameHref();
+          const hadSuccessText = okPageRe.test(readText());
           let t0 = Date.now();
           let triggered = false;                                  // 是否已成功调用过页面提交入口
-          let clickedConfirm = 0;                                 // 本轮真正点到“确定/提交”的次数（正向证据）
-          let popupClearedAt = 0;                                 // 确认层被点掉、从界面上消失的时刻
           let sawFail = false;                                    // 本轮是否已捕获到明确的失败提示
           while (true) {
             const before = Date.now();
@@ -3004,16 +3176,18 @@
             const paused = Date.now() - before;
             t0 += paused;
             if (refillDeadline) refillDeadline += paused;
-            if (popupClearedAt) popupClearedAt += paused;
             const el = Date.now() - t0;
             if (el >= 20e3) break;
             // ★★ 触发提交之前，先确认答案还在页面上 ★★
             //   页面提交失败会 location.reload() 清空答案；若此时不重填就直接触发，页面会拿着空模型走完提交链，
             //   交上去就是一张空白卷（页面照样跳转，于是被误判成“提交成功”）。先补写，补不上就拒绝提交。
             if (pageBusy()) { await sleepMs(300); continue; }   // 页面正在重载 → 等它稳，绝不在这时候触发提交
-            const _ea = ensureAnswers();
-            if (_ea === false) { answersBad = true; break; }
-            if (_ea === "wait") { await sleepMs(300); continue; }   // 还有题没写进模型 → 本轮不触发提交，下一轮继续补
+            // 已触发提交后页面可能清空表单；此时只等回执，不能再补写或暂存。
+            if (!triggered) {
+              const state = ensureAnswers();
+              if (state === false) { answersBad = true; break; }
+              if (state === "wait") { await sleepMs(300); continue; }
+            }
             if (aborted() || !taskControl.running) continue;
             // ★ 触发器分三级兜底：函数入口 → submitCheckTimes → 页面上真实的提交按钮
             //   （旧实现只在“全程无任何反应”时才调 submitCheckTimes，且**调用后不再巡检弹层**，
@@ -3041,39 +3215,27 @@
             if (aborted() || !taskControl.running) continue;
             const hit = triggered ? popupCheck() : null;
             if (hit && hit.manual) { needManual = hit.label; break; }
-            if (hit) {
-              if (hit.text) lastPopupText = hit.text;
-              if (hit.clicked) clickedConfirm++;
-              if (hit.lowScore) console.log("[提交] 本章提交成功、但未达到及格线（已点“取消”继续，未触发重做）");
-              popupClearedAt = 0;
-            } else if (clickedConfirm > 0 && !popupClearedAt) popupClearedAt = Date.now();
+            if (hit?.lowScore && hit.clicked) { ok = true; break; }
             // ★ 结果判定
             const failMsg = captured.filter(function(m) { return failRe.test(m); })[0];
             const txt = readText();
             if (failMsg || failRe.test(txt)) { sawFail = true; failedAny = true; console.log("[提交] 捕获失败提示:", failMsg || txt.slice(0, 120)); panelLog("[提交] 捕获失败提示：" + brief(failMsg || txt.slice(0, 120), 160), "error"); break; }
-            if (captured.some(function(m) { return okRe.test(m); }) || okPageRe.test(txt)) { console.log("[提交] 检测到提交成功提示"); panelLog("[提交] 检测到提交成功提示：" + brief(captured.filter(function(m) { return okRe.test(m); })[0] || "页面文案", 120), "success"); ok = true; break; }
-            // 正向证据①：确认层被我们点掉、且之后 2.5 秒内没再冒弹层、也没有失败提示 → 提交确实发出去了
-            if (clickedConfirm > 0 && popupClearedAt && Date.now() - popupClearedAt > 2500 && !popupCheck()) {
-              console.log("[提交] 确认弹层已点掉且无失败提示，判定提交成功（最后弹层:", lastPopupText || "(无)", "）"); panelLog("[提交] 确认弹层已点掉且无失败提示，判定提交成功（最后弹层：" + brief(lastPopupText || "(无)", 100) + "）", "success"); ok = true; break;
+            if (triggered && (captured.some(m => okRe.test(m.trim())) || (!hadSuccessText && okPageRe.test(txt)))) {
+              panelLog("[提交] 检测到提交成功提示", "success"); ok = true; break;
             }
-            // 正向证据②：提交后页面自己跳走了（confirmSubmitWork 成功时会 location.href = data.url）
-            if (clickedConfirm > 0 && readFrameHref() !== startHref) { console.log("[提交] 提交后页面已跳转，判定提交成功"); panelLog("[提交] 提交后页面已跳转，判定提交成功", "success"); ok = true; break; }
+            // 确认层消失或跳转到错误页都不能证明已提交。
+            const href = readFrameHref();
+            if (triggered && href !== startHref && /\/work\/selectWorkQuestionYiPiYue(?:[?#]|$)/.test(href)) { ok = true; break; }
             await sleepMs(200);
           }
           if (needManual || wasAborted || ok || answersBad) break;
           // 等待窗口结束，先看还有什么没走完（★ 失败分支跳出时绝不能在这里被判成成功）
           if (!(await waitTaskResume(aborted))) { wasAborted = true; break; }
-          const stuck = triggered ? popupCheck() : null;
-          if (stuck && stuck.manual) { needManual = stuck.label; break; }
           if (sawFail) {
-            console.log("[提交] 第 " + attempt + " 次提交失败" + (attempt < 2 ? "，准备重试…" : ""));
-            await sleepMs(1200);
-          } else if (stuck) {
-            console.log("[提交] 第 " + attempt + " 次结束仍有弹层未被点掉:", stuck.text || stuck.label, "；已点弹层次数:", popupHits);
-            await sleepMs(1200);
-          } else if (clickedConfirm > 0) {
-            console.log("[提交] 第 " + attempt + " 次结束：确认弹层已点掉、无失败提示，判定提交成功（最后弹层:", lastPopupText || "(无)", "）");
-            ok = true;
+            if (attempt < 2) await sleepMs(1200);
+          } else if (triggered) {
+            // 已经触发提交但未收到回执，不重复提交，也不再对可能已交卷的页面暂存。
+            return "unconfirmed";
           } else {
             // ★ 没有任何“已提交”的正向证据时，绝不判成功。
             //   旧实现走到这里会无条件 ok = true（“无失败提示、无残留弹层”=成功），
@@ -3094,67 +3256,35 @@
         this.askStore.log("需要人工处理（" + needManual + "），已停止自动提交与跳章", "error");
         return false;
       }
-      if (!ok && answersBad) {
-        // ★★ 本轮修复（核心）★★
-        //   答案不完整（有题目 AI 没给出答案 / 没能写进页面模型）时，**不再直接判「提交失败」**：
-        //   改为调用页面原生的「暂时保存」(noSubmit) 把已有答案存进服务器 —— 与「关闭自动提交」的行为完全一致。
-        //   答案不会丢，稍后手动补答再提交即可；按用户要求，暂存不算失败、也不阻止跳章。
+      if (!ok && (answersBad || failedAny || unconfirmed)) {
         const saved = await this._tempSaveWork(iframeWindow, ctx);
-        if ("aborted" === saved) return "aborted";
-        if (false !== saved) {   // true 或 "unknown"（已触发但未确认）都算「已暂存」，不判失败
-          console.log("[提交] 答案不完整（有题未答/未写入页面）→ 已改为调用页面「临时保存」暂存当前答案"
-            + (saved === "unknown" ? "（结果未确认）" : ""));
-          return "tempsaved";
-        }
-        this.askStore.log("页面上没有可提交的答案（答案没写进页面模型，或被页面刷新/失败重载清空），自动补写未成功，本页也没有暂存入口，已停止自动跳章，请手动检查", "error");
-        return false;
+        if (saved === "aborted") return "aborted";
+        if (saved !== true) return "unconfirmed";
+        return answersBad && !failedAny ? "tempsaved" : "failed-saved";
       }
-      if (!ok && (failedAny || unconfirmed)) {
-        // ★ 1.2.8：页面报失败（如 alert「作业提交失败！」）或「未确认结果」时，不再直接判「提交失败」。
-        //   理由：这两条路径下**答案多数已经写进 DOM / 页面模型**，此时调页面原生「临时保存」
-        //   (noSubmit) 仍有意义 —— 答案能入库、不丢，稍后手动补答再提交即可。
-        //   比旧行为（停在页面上什么都不做、还阻止跳章）严格更优。
-        //   ⚠️ 注意顺序：本条必须在 answersBad 之后 —— 答案压根没写进模型时暂存等于存空白卷，无意义。
-        const savedF = await this._tempSaveWork(iframeWindow, ctx);
-        if ("aborted" === savedF) return "aborted";
-        if (false !== savedF) {  // true 或 "unknown" 都算「已暂存」
-          console.log("[提交] 页面返回失败/未确认结果 → 已改为调用页面「临时保存」暂存当前答案"
-            + (savedF === "unknown" ? "（结果未确认）" : ""));
-          this.askStore.log(savedF === "unknown"
-            ? "章节测验未能正常提交；已请求页面「临时保存」暂存答案（结果未确认，请稍后在页面上核对后再手动提交）"
-            : "章节测验未能正常提交（页面返回失败提示或未能确认结果）；已调用页面「临时保存」暂存答案，请稍后手动提交", "error");
-          return "tempsaved";
-        }
-        this.askStore.log("章节测验提交失败（页面返回失败提示或未能确认结果），且本页没有暂存入口，已停止自动跳章，请手动检查并提交", "error");
-        return false;
-      }
-      if (!ok) {
-        this.askStore.log("未能确认提交结果（未检测到确认弹层，也未捕获成功/失败提示），已停止自动跳章，请手动确认", "error");
-        return "unconfirmed";
-      }
-      return true;
+      return ok || "unconfirmed";
     }
-    homework() {
-      return new Promise(async (resolve) => {
+    async homework(old = false) {
+        if (old) await waitElementLoaded(_unsafeWindow, ".TiMu, .questionLi");
         // ★ 1.2.12：作业页同样可能是字体加密题面 —— 先解码，否则送给 AI 的是乱码。
         //   旧版 decode() 只在章节测验 work() 里调用，作业/考试页命中加密题时必然全错。
         decode(_unsafeWindow);
-        const Timu = _unsafeWindow.document.querySelectorAll(".questionLi");
-        if (!Timu)
-          return void resolve();
+        const doc = _unsafeWindow.document;
+        const Timu = doc.querySelectorAll(old && doc.querySelector(".TiMu") ? ".TiMu" : ".questionLi");
+        if (!Timu.length) return this.askStore.log("未找到作业题目。请等待页面加载后点击「开始任务」重试。", "error");
         const ques = [];
         let existingCount = 0;
         for (let i = 0; i < Timu.length; i++) {
-          let data = getQuestion("2", Timu[i]);
+          let data = old ? oldQuestion(Timu[i]) : getQuestion("2", Timu[i]);
           ques.push(data);
           if (questionHasAnswer(Timu[i], data.type, _unsafeWindow)) existingCount++;
         }
-        this.askStore.reset(), this.askStore.count = ques.length, this.askStore.task.name = "作业";
+        this.askStore.reset(), this.askStore.count = ques.length, this.askStore.task.name = old ? "旧版作业" : "作业";
         this.askStore.log("开始作业：共 " + ques.length + " 题" + (existingCount ? "，初始检测到已有答案 " + existingCount + " 题（处理时重新检查）" : "") + "，模型 " + (this.defaultConfig.aiModel || "默认") + "，答题间隔 " + this.defaultConfig.answerInterval + "s", "info");
         let succ = 0, aiAnswered = 0, skipped = 0;
         const answerStarted = Date.now();
         for (let i = 0; i < ques.length; i++) {
-          if (!(await waitTaskResume())) return void resolve();
+          if (!(await waitTaskResume()) || !Timu[i].isConnected) return;
           this.askStore.insert(ques[i]), this.askStore.task.work.inx = i;
           const answered = () => questionHasAnswer(Timu[i], ques[i].type, _unsafeWindow);
           const skip = () => {
@@ -3163,16 +3293,23 @@
             this.askStore.log("第 " + (i + 1) + " 题已有答案，跳过写入", "info");
           };
           if (answered()) { skip(); continue; }
+          if (old && !ques[i].supported) {
+            Object.assign(this.askStore.get(i), { status: "danger", answer: "题型或页面结构暂不支持，请手动填写", dom: Timu[i] });
+            this.askStore.log("旧版作业第 " + (i + 1) + " 题无法可靠识别，未调用 AI，请手动填写", "error");
+            continue;
+          }
           const waitSec = Number(this.defaultConfig.answerInterval) || 0;
           this.askStore.log("第 " + (i + 1) + "/" + ques.length + " 题准备中：等待 " + waitSec + "s（答题间隔）后发送 AI 请求", "info");
           await sleep(waitSec);
-          if (!(await waitTaskResume())) return void resolve();
+          if (!(await waitTaskResume()) || !Timu[i].isConnected) return;
           if (answered()) { skip(); continue; }
           window._aiQIdx = i;
           let data = await getAnswers(ques[i]);
-          if (!(await waitTaskResume())) return void resolve();
+          if (!(await waitTaskResume()) || !Timu[i].isConnected) return;
           if (answered()) { skip(); continue; }
-          let tmp = await fillAnswer(data, ques[i], Timu[i], _unsafeWindow);
+          let tmp = false;
+          try { tmp = await fillAnswer(data, ques[i], Timu[i], _unsafeWindow); }
+          catch (e) { console.warn("[作业] 无法确认写入", e); }
           if (tmp === "skipped") { skip(); continue; }
           this.askStore.get(i).allAnswer = data;
           const aiHas = data.some(function(d) { var a = d.answer; return a && (typeof a === "string" ? a.length > 0 : a.length > 0); });
@@ -3184,10 +3321,7 @@
           tmp ? (this.askStore.get(i).status = "primary", this.askStore.get(i).answer = tmp, succ++) : (this.askStore.get(i).status = "danger", this.askStore.get(i).answer = "暂无答案"), this.askStore.get(i).dom = Timu[i];
         }
         const pendingCount = ques.length - skipped;
-        this.askStore.log("作业答题完成：共 " + ques.length + " 题" + (skipped ? "，已有答案跳过 " + skipped + " 题" : "") + "，待答 " + pendingCount + " 题，AI 给出答案 " + aiAnswered + " 题，成功写入页面 " + succ + " 题，耗时 " + fmtSec(Date.now() - answerStarted), skipped === ques.length || aiAnswered === pendingCount ? "success" : "error");
-        // ★ 1.2.12：补上 resolve()。旧实现答完从不 resolve ⇒ 调用方 `await homework()` 永远挂起。
-        return void resolve();
-      });
+        this.askStore.log((old ? "旧版" : "") + "作业答题完成：共 " + ques.length + " 题，已有答案跳过 " + skipped + " 题，AI 给出答案 " + aiAnswered + " 题，成功写入页面 " + succ + " 题，耗时 " + fmtSec(Date.now() - answerStarted) + "。请核对后手动保存或提交。", succ === pendingCount ? "success" : "error");
     }
     exam() {
       return new Promise(async (resolve) => {
@@ -3263,6 +3397,7 @@
     "/mooc2/exam/preview"
   ]);
   if (!ALLOWED_PATHS.has(_unsafeWindow.location.pathname)) return;
+  if (_unsafeWindow !== _unsafeWindow.top && _unsafeWindow.location.pathname.endsWith("/work/doHomeWorkNew")) return;
   const pinia = pinia$1.createPinia(), app = vue.createApp(App).use(ElementPlus).use(pinia), _self = _unsafeWindow, top = _self.top, formStore = useformStore();
   switch (app.mount((() => {
     try {
@@ -3279,23 +3414,37 @@
     case "/work/doHomeWorkNew":
     case "/mooc-ans/work/doHomeWorkNew":
     case "/mooc2-ans/work/doHomeWorkNew":
-      location.href.includes("mooc2=1") && (location.href = location.href.replace(/&mooc2=1/g, ""));
+    case "/mooc2/work/dowork":
+    case "/mooc-ans/mooc2/work/dowork":
+    case "/mooc2-ans/mooc2/work/dowork": {
+      const old = isOldVersionPage(new URL(_self.location.href));
+      const model = new Cx();
+      if (!old) ensureOldVersionButton(model);
+      if (formStore.forminput.autoAnswer === false) {
+        model.askStore.log("自动答题已关闭，跳过本次作业", "info");
+        break;
+      }
+      ensureTaskControlButton();
+      model.askStore.log((old ? "旧版" : "") + "作业页已就绪：" + (taskControl.running ? "将自动开始，可随时暂停" : "点击右下角按钮开始或继续") + "；已答题会跳过，完成后请手动保存或提交", "info");
+      runControlledTask(() => model.homework(old));
       break;
+    }
     case "/mycourse/studentstudy":
     case "/mooc-ans/mycourse/studentstudy":
     case "/mooc2-ans/mycourse/studentstudy":
-      if (!_self.location.href.match(/mooc2=1/)) {
-        ElementPlus.ElNotification({ title: "Auto Ask", message: "暂不支持旧版章节，尝试切换至新版", type: "error" }), _self.location.href = _self.location.href + "&mooc2=1";
+      if (isOldVersionPage(new URL(_self.location.href))) {
+        oldVersionNotice("旧版章节暂不支持自动学习。请手动处理章节测验，或从作业列表打开旧版作业。");
         break;
       }
       const cxModel = new Cx();
+      ensureOldVersionButton(cxModel);
       ensureTaskControlButton();
       cxModel.askStore.log("脚本初始化成功！", "success");
       // 构建标识：用于从 F12 控制台直接确认“当前实际运行的到底是哪一版脚本”，
       // 专门解决“本地明明改好了、篡改猴里却还是旧副本”的排查难题
-      const BUILD_TAG = "1.2.17-20261223a";
+      const BUILD_TAG = "1.2.18-20270101a";
       try {
-        console.log("[构建] 学习通AI助手 已加载 | version=1.2.17 build=" + BUILD_TAG + " | 特征: 开始暂停任务按钮 / 作业重进跳过已有答案 / 结合网页正文上下文(extractPageContext/<page_context>) / 路径白名单守卫(ALLOWED_PATHS) / 新版考试页(整卷预览)面板挂载 / UEditor HTML转义防XSS(escapeHtml) / API Key密码遮罩 / safeUrl拒绝内嵌凭证 / 提交触发后才巡检弹层 / 全帧递归找确认弹层 / 确定性直写答案模型#answer<qid>");
+        console.log("[构建] 学习通AI助手 已加载 | version=1.2.18 build=" + BUILD_TAG + " | 任务控制 / 跳过已有答案 / 旧版作业 / 保存与提交回执检查");
       } catch (e) {}
       // ===== 章节任务调度（支持“手动切章抢占”）=====
       // runningTask  是否有章节任务正在执行
@@ -3405,7 +3554,11 @@
                 }
                 await cxModel.work(workIframe.contentWindow, Object.assign({}, ctx, { pageContext }));
                 if (aborted()) { bail(); break; }
-                if (cxModel.askStore.submitFailed) submitFailedThisRound = true;
+                if (cxModel.askStore.submitFailed) {
+                  submitFailedThisRound = true;
+                  oldVersionNotice("暂存或提交未确认，已停止自动跳章。请先核对答案，必要时点击「切换到旧版」手动处理。");
+                  break;
+                }
                 cxModel.askStore.log("作业任务已完成", "success");
               }
             } else if (iframe == null ? void 0 : iframe.src.match(/\/ananas\/modules\/audio\/index.html/)) {
@@ -3435,7 +3588,7 @@
         doneChapterUrl = stayedPut ? curChapterUrl : null;
         SLOG("本轮结束判定: 停留本节=" + stayedPut + "，当前=" + shortUrl(curChapterUrl));
         if (submitFailedThisRound) {
-          cxModel.askStore.log("检测到本章节提交失败，已停止自动跳章，请手动提交", "error");
+          cxModel.askStore.log("请核对本章节保存或提交状态，已停止自动跳章", "error");
         } else if (!stayedPut) {
           cxModel.askStore.log("检测到已手动切换内容，跳过自动跳章", "info");
         } else if (!formStore.forminput.autoJump) {
@@ -3516,23 +3669,10 @@
     case "/mooc2-ans/mycourse/stu":
     case "/mooc-ans/mycourse/stu":
     case "/mycourse/stu":
-      ElementPlus.ElNotification({ title: "Auto Ask", message: "此页面无任务，请自行进入章节页面", type: "error" });
+      ensureOldVersionButton();
       break;
     case "/work/selectWorkQuestionYiPiYue":
     case "/knowledge/cards":
-      break;
-    case "/mooc2/work/dowork":
-    case "/mooc-ans/mooc2/work/dowork":
-    case "/mooc2-ans/mooc2/work/dowork":
-      const cxModel1 = new Cx();
-      if (false === formStore.forminput.autoAnswer) {   // ★「自动答题」开关（显式关闭才跳过）
-        cxModel1.askStore.log("自动答题已关闭，跳过本次作业", "success");
-        break;
-      }
-      ensureTaskControlButton();
-      cxModel1.askStore.log("脚本初始化成功！", "success");
-      cxModel1.askStore.log("作业页已就绪：" + (taskControl.running ? "将自动开始，可随时暂停" : "点击右下角按钮开始或继续") + "；已有答案的题目会自动跳过", "info");
-      runControlledTask(() => cxModel1.homework());
       break;
     case "/exam-ans/exam/test/reVersionTestStartNew":
       const cxModel2 = new Cx();

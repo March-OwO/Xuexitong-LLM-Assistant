@@ -5,6 +5,7 @@
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import assert from "node:assert/strict";
+import { checkLegacy } from "./legacy-cases.mjs";
 const { chromium } = createRequire(import.meta.url)("playwright");
 const src = await readFile(new URL("../chaoxing-ai-llm.user.js", import.meta.url), "utf8");
 function block(from, to) {
@@ -183,6 +184,7 @@ try {
   assert.deepEqual(submission, {during:[0,0], stopped:["aborted","aborted"], saved:true, sent:true,
     saves:1, submits:2, interrupted:"aborted", restored:true});
   console.log("DOM / homework / AI retry / deferred editor / save / submission checks passed");
+  await checkLegacy(page, block);
 } finally {
   await browser.close();
 }
