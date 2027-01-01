@@ -13,15 +13,15 @@ const end = src.indexOf("  // 同时兼容完整接口地址", start);
 assert.ok(start > 0 && end > start, "cannot locate task control block");
 const code = src.slice(start, end);
 
-const handlers = {};
 let appended = false;
 const btn = {
   id: "", type: "", textContent: "", style: {}, title: "",
   get isConnected() { return appended; },
-  addEventListener(type, fn) { handlers[type] = fn; },
-  click() { handlers.click(); },
+  setAttribute() {},
+  click() { this.onclick(); },
 };
 const doc = {
+  querySelector: () => (appended ? btn : null),
   getElementById: () => (appended ? btn : null),
   createElement: () => btn,
   body: { appendChild: (b) => { appended = true; return b; } },
@@ -35,10 +35,12 @@ const createControl = new Function(
   "getConfig", "_unsafeWindow", "askStoreRef",
   code + "\nreturn { taskControl, ensureTaskControlButton, waitTaskResume, runControlledTask, setTaskRunning };"
 );
-const autoBtn = { style: {}, isConnected: true };
-const auto = createControl(settings.getConfig, { document: { getElementById: () => autoBtn } }, askStore);
+const autoBtn = { style: {}, isConnected: true, onclick() { assert.fail("stale frame"); } };
+const auto = createControl(settings.getConfig, { document: { querySelector: () => autoBtn } }, askStore);
 assert.equal(auto.taskControl.running, true);
 assert.equal(auto.ensureTaskControlButton().textContent, "⏸ 暂停任务");
+autoBtn.onclick();
+assert.equal(auto.taskControl.running, false);
 const api = createControl(getSettings(() => ({ autoStart: false })).getConfig, win, askStore);
 const child = createControl(settings.getConfig, { top: win, document: {} }, askStore);
 assert.equal(child.taskControl, api.taskControl);
@@ -48,6 +50,8 @@ const tick = (ms = 0) => new Promise((r) => setTimeout(r, ms));
 
 // 关闭自动开始后为暂停/idle，按钮应显示“开始任务”
 const b = api.ensureTaskControlButton();
+assert.equal(child.ensureTaskControlButton(), b);
+assert.equal(api.ensureTaskControlButton(), b);
 assert.equal(b.textContent, "▶ 开始任务");
 assert.equal(api.taskControl.running, false);
 assert.equal(api.taskControl.started, false);
@@ -104,21 +108,22 @@ appended = false;
 await tick(550);
 assert.equal(runs, 1);
 
-// 两层都不能创建按钮：提示一次，用户确认后才运行；完成后不自动重跑。
+// 两层都不能创建按钮：取消后保持暂停，冷却后再询问，确认后只运行一次。
 const timers = new Set();
 let now = 100, prompts = 0, fallbackRuns = 0;
-const noButton = { document: {}, confirm() { prompts++; return true; } };
+const noButton = { document: {}, confirm() { return ++prompts > 1; } };
 const fallback = new Function("_unsafeWindow", "getConfig", "askStoreRef", "setInterval", "clearInterval", "Date", "console",
   code + "\nreturn { runControlledTask };"
 )(noButton, () => ({ autoStart: false }), askStore, fn => { timers.add(fn); return fn; },
   fn => timers.delete(fn), { now: () => now }, { warn() {}, error:console.error });
 fallback.runControlledTask(async () => { fallbackRuns++; });
-for (let i = 0; i < 16; i++) {
+for (let i = 0; i < 48; i++) {
   now += 500;
   for (const fn of [...timers]) fn();
   await tick();
+  if (now === 17600) assert.deepEqual([prompts, fallbackRuns], [1, 0]);
 }
-assert.deepEqual([prompts, fallbackRuns], [1, 1]);
+assert.deepEqual([prompts, fallbackRuns], [2, 1]);
 
 console.log("taskControl tests passed");
 process.exit(0);

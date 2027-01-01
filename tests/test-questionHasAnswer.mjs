@@ -10,7 +10,8 @@ assert.ok(start > 0 && end > start, "cannot locate questionHasAnswer");
 let expr = src.slice(start, end).trim();
 if (expr.endsWith(",")) expr = expr.slice(0, -1);
 
-const removeHtml = (html) => String(html == null ? "" : html).replace(/<[^>]+>/g, " ").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
+const htmlHelpers = src.slice(src.indexOf("removeHtml = (html)"), src.indexOf(", extractPageContext = "));
+const removeHtml = new Function(`const ${htmlHelpers};return removeHtml;`)();
 const questionHasAnswer = new Function("removeHtml", `const ${expr};return questionHasAnswer;`)(removeHtml);
 
 function el(tag, props = {}) {
@@ -38,6 +39,10 @@ assert.equal(run(hidden({ id: "answer12", value: "" }), "0"), false, "empty choi
 // 隐藏答案域已有值 → 已答
 assert.equal(run(hidden({ id: "answer12", value: "A" }), "0"), true);
 assert.equal(run(hidden({ name: "answer12", value: "false" }), "3"), true);
+for (const value of ["0", "-1", "null", " NULL "]) {
+  assert.equal(run(hidden({ id: "answer12", value }), "0"), false, value);
+  assert.equal(run(timu({ "textarea, [contenteditable='true']": [el("textarea", { value })] }), "2"), true, value);
+}
 assert.equal(run(hidden({ id: "answerCount", value: "2" }, { name: "answertype12", value: "3" }), "3"), false);
 // 选中样式 → 已答
 assert.equal(run(timu({ ".check_answer, .check_answer_dx": [el("span")] }), "1"), true, "check_answer should count as answered");
@@ -52,11 +57,23 @@ assert.equal(run(timu({}, scope), "0"), false, "unchecked radio must not be trea
 assert.equal(run(timu({ "textarea, [contenteditable='true']": [el("textarea", { value: "42" })] }), "2"), true, "textarea value should count as answered");
 assert.equal(run(timu({ "textarea, [contenteditable='true']": [el("textarea", { value: "" })] }), "2"), false, "empty textarea should be unanswered");
 assert.equal(run(timu({ "textarea, [contenteditable='true']": [el("textarea", { value: "请输入答案" })] }), "2"), false, "placeholder should be unanswered");
+for (const value of ["请输入答案...", "请输入答案……", "请在此作答", "<p>未作答&nbsp;</p>", "\u200b请在此作答…"]) {
+  assert.equal(run(timu({ "textarea, [contenteditable='true']": [el("textarea", { value })] }), "4"), false, value);
+}
 // UEditor iframe 内容 → 已答
 const frame = { contentDocument: { body: { innerHTML: "<p>已填写的简答</p>" } } };
 assert.equal(run(timu({ ".edui-editor iframe, .edui-editor-iframeholder iframe, iframe[src*='ueditor']": [frame] }), "4"), true, "UEditor iframe content should count as answered");
 // UEditor 实例内容 → 已答
 const ueWin = { UE: { instants: { editor_myEditor: { container: null, iframe: null, getContent: () => "<p>实例里的答案</p>" } } } };
 assert.equal(run(timu({ textarea: [{ getAttribute: () => "myEditor", id: "" }] }), "5", ueWin), true, "UEditor instance content should count as answered");
+for (const [html, expected] of [
+  ['<p><img class="edui-placeholder" src="/icon.png"></p>', false],
+  ['<p><img src="/ueditor/themes/default/images/spacer.gif">请在此作答</p>', false],
+  ['<p><img src="/template.png">实际答案</p>', true],
+  ['<img src="/uploads/answer.png">', true],
+]) {
+  ueWin.UE.instants.editor_myEditor.getContent = () => html;
+  assert.equal(run(timu({ textarea: [{ getAttribute: () => "myEditor" }] }), "4", ueWin), expected, html);
+}
 
 console.log("questionHasAnswer tests passed");

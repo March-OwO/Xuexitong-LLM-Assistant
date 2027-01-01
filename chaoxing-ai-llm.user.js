@@ -117,7 +117,7 @@
     if (aborted()) return Promise.resolve(false);
     if (taskControl.running) return Promise.resolve(true);
     return new Promise((resolve) => {
-      let missingSince = 0;
+      let promptAt = 0;
       const finish = (value) => {
         clearInterval(timer);
         taskPauseWaiters = taskPauseWaiters.filter((fn) => fn !== check);
@@ -127,21 +127,24 @@
         if (aborted()) return finish(false);
         if (taskControl.running) return finish(true);
         if (taskControlButton?.isConnected || ensureTaskControlButton()) {
-          missingSince = 0;
-        } else if (!missingSince) {
-          missingSince = Date.now();
-        } else if (allowFallback && Date.now() - missingSince >= 2500) {
-          // 无控制按钮时不擅自解除手动暂停，也不能循环重跑已结束的作业。
-          missingSince = Infinity;
-          if (_unsafeWindow.confirm("无法显示任务按钮，是否继续执行本次任务？取消将保持暂停。")) setTaskRunning(true);
+          promptAt = 0;
+        } else if (!promptAt) {
+          promptAt = Date.now() + 2500;
+        } else if (allowFallback && Date.now() >= promptAt && Date.now() >= (taskControl.retryPromptAt || 0)) {
+          // 同一页面的多个等待者共用冷却时间，取消后保持暂停，仍可随时用恢复的按钮继续。
+          if (_unsafeWindow.confirm("无法显示任务按钮，是否继续执行本次任务？取消将保持暂停，15 秒后再询问。")) setTaskRunning(true);
+          else taskControl.retryPromptAt = Date.now() + 15000;
         }
       };
       taskPauseWaiters.push(check);
       const timer = setInterval(check, 500);
     });
   };
+  const toggleTask = () => setTaskRunning(!taskControl.running);
   const syncTaskControlButton = () => {
     if (!taskControlButton || !taskControlButton.isConnected) return;
+    // iframe 被移除后 onclick 仍可能是失效的函数。由存活的页面接管，始终只保留一个回调。
+    if (taskControlButton.onclick !== toggleTask) taskControlButton.onclick = toggleTask;
     if (taskControl.running) {
       taskControlButton.textContent = "⏸ 暂停任务";
       taskControlButton.style.background = "#e6a23c";
@@ -179,15 +182,15 @@
   const ensureTaskControlButton = () => {
     for (const win of new Set([taskRoot, _unsafeWindow])) try {
       const doc = win.document;
-      let btn = doc.getElementById("cx-task-toggle");
+      let btn = doc.querySelector("button[data-cx-task-toggle]");
       if (!btn) {
         btn = doc.createElement("button");
-        btn.id = "cx-task-toggle";
+        btn.setAttribute("data-cx-task-toggle", "");
+        if (!doc.getElementById("cx-task-toggle")) btn.id = "cx-task-toggle";
         btn.type = "button";
         btn.textContent = "▶ 开始任务";
         btn.style.cssText = "position:fixed;right:20px;bottom:78px;z-index:100000;border:none;border-radius:20px;padding:10px 16px;color:#fff;font:600 14px/1 -apple-system,BlinkMacSystemFont,'Segoe UI','Microsoft YaHei',sans-serif;cursor:pointer;box-shadow:0 4px 16px rgba(0,0,0,.22);background:#67c23a;user-select:none;";
         btn.title = "控制自动任务的开始与暂停";
-        btn.addEventListener("click", () => setTaskRunning(!taskControl.running));
         (doc.body || doc.documentElement).appendChild(btn);
       }
       taskControlButton = btn;
@@ -2125,12 +2128,18 @@
   questionHasAnswer = (timu, type, win) => {
     if (!timu) return false;
     const t = String(type == null ? "" : type);
-    const placeholderRe = /^(?:请输入答案?|请填写答案?|请选择|请作答|输入答案|作答区|暂无答案)$/;
-    const plain = (v) => removeHtml(String(v == null ? "" : v)).replace(/[\u200b\ufeff]/g, "").replace(/\s+/g, " ").trim();
-    const hasText = (v) => { const s = plain(v); return !!s && !placeholderRe.test(s); };
+    const placeholderRe = /^(?:请输入答案?|请填写答案?|请选择|请作答|请在此作答|输入答案|作答区|暂无答案|未作答)[\s.。…:：]*$/;
+    const hasText = (v, hidden = false) => {
+      // removeHtml 会保留图片并移除其 class，须先过滤编辑器占位图，保留用户上传的图片答案。
+      const templateImage = /placeholder|template|占位|模板|ueditor\/(?:themes|dialogs)\/|(?:blank|spacer|transparent)\.(?:gif|png)/i;
+      const html = String(v ?? "").replace(/<img\b[^>]*>/gi, img =>
+        templateImage.test(img) || !/\bsrc\s*=\s*["']?[^\s"'>]/i.test(img) ? "" : img);
+      const s = removeHtml(html).replace(/[\u200b\ufeff]/g, "").replace(/\s+/g, " ").trim();
+      return !!s && !placeholderRe.test(s) && !(hidden && /^(?:0|-1|null)$/i.test(s));
+    };
     // 1) 仅接受本题的隐藏答案域；answerCount 等元数据和未选中的选项也有非空 value。
     try {
-      if (answerFieldsOf(timu).some(el => hasText(el.value))) return true;
+      if (answerFieldsOf(timu).some(el => hasText(el.value, true))) return true;
     } catch (e) {}
     // 2) 选中样式 / 原生单选框勾选
     try {
@@ -3133,15 +3142,15 @@
         const Timu = _unsafeWindow.document.querySelectorAll(".questionLi");
         if (!Timu)
           return void resolve();
-        let ques = [], hasAnswer = [];
+        const ques = [];
+        let existingCount = 0;
         for (let i = 0; i < Timu.length; i++) {
           let data = getQuestion("2", Timu[i]);
           ques.push(data);
-          hasAnswer.push(questionHasAnswer(Timu[i], data.type, _unsafeWindow));
+          if (questionHasAnswer(Timu[i], data.type, _unsafeWindow)) existingCount++;
         }
-        const existingCount = hasAnswer.filter(Boolean).length;
         this.askStore.reset(), this.askStore.count = ques.length, this.askStore.task.name = "作业";
-        this.askStore.log("开始作业：共 " + ques.length + " 题" + (existingCount ? "，检测到已有答案 " + existingCount + " 题（将跳过，不调用 AI、不覆盖）" : "") + "，模型 " + (this.defaultConfig.aiModel || "默认") + "，答题间隔 " + this.defaultConfig.answerInterval + "s", "info");
+        this.askStore.log("开始作业：共 " + ques.length + " 题" + (existingCount ? "，初始检测到已有答案 " + existingCount + " 题（处理时重新检查）" : "") + "，模型 " + (this.defaultConfig.aiModel || "默认") + "，答题间隔 " + this.defaultConfig.answerInterval + "s", "info");
         let succ = 0, aiAnswered = 0, skipped = 0;
         const answerStarted = Date.now();
         for (let i = 0; i < ques.length; i++) {
@@ -3153,7 +3162,7 @@
             skipped++;
             this.askStore.log("第 " + (i + 1) + " 题已有答案，跳过写入", "info");
           };
-          if (hasAnswer[i] || answered()) { skip(); continue; }
+          if (answered()) { skip(); continue; }
           const waitSec = Number(this.defaultConfig.answerInterval) || 0;
           this.askStore.log("第 " + (i + 1) + "/" + ques.length + " 题准备中：等待 " + waitSec + "s（答题间隔）后发送 AI 请求", "info");
           await sleep(waitSec);

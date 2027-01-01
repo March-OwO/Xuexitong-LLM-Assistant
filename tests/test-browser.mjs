@@ -1,4 +1,7 @@
 // 离线 Edge DOM 样例：不登录、不请求 AI、不向学习通提交。
+// 依赖 Node.js、Playwright 和本机 Microsoft Edge。仓库根目录运行：
+// npm install --no-save --package-lock=false playwright
+// node tests/test-browser.mjs
 import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import assert from "node:assert/strict";
@@ -14,7 +17,8 @@ try {
   const page = await browser.newPage({ offline: true });
   page.setDefaultTimeout(5000);
   page.on("pageerror", e => console.error(e));
-  await page.setContent(`<div class="singleQuesId" data="12">
+  await page.setContent(`<div id="cx-task-toggle">页面原有元素</div>
+    <div class="singleQuesId" data="12">
     <div class="questionLi TiMu"><div class="mark_name"><span>(单选)</span>题干</div>
     <input type="hidden" name="answertype12" value="0">
     <input type="hidden" id="answerCount" value="2"><input type="hidden" name="answerTime" value="15">
@@ -41,6 +45,46 @@ try {
     let calls = 0, writes = 0, sleep = async () => {};
     ServerApi.prototype._callAI = async () => { calls++; return {answer:"甲"}; };
   ` });
+  const rebound = await page.evaluate(() => {
+    let staleClicks = 0;
+    btn.onclick = () => staleClicks++;
+    ensureTaskControlButton();
+    ensureTaskControlButton();
+    btn.click();
+    const paused = !taskControl.running;
+    btn.click();
+    return [staleClicks, paused, taskControl.running, document.querySelectorAll("button[data-cx-task-toggle]").length,
+      document.getElementById("cx-task-toggle").textContent];
+  });
+  assert.deepEqual(rebound, [0, true, true, 1, "页面原有元素"]);
+  // 子 frame 最后接管顶层按钮，随后离开；顶层必须能在不刷新页面的情况下恢复控制。
+  const frame = await page.evaluateHandle(() => document.body.appendChild(document.createElement("iframe")));
+  await (await frame.contentFrame()).addScriptTag({ content: `
+    const _unsafeWindow = window, getConfig = () => ({ autoStart: false }), askStoreRef = null;
+    ${block("  // ===== 任务开始 / 暂停控制", "  // 同时兼容完整接口地址")}
+    ensureTaskControlButton();
+  ` });
+  await frame.evaluate(el => el.remove());
+  await page.waitForFunction(() => btn.onclick === toggleTask);
+  assert.deepEqual(await page.evaluate(() => {
+    btn.click();
+    const paused = !taskControl.running;
+    btn.click();
+    return [paused, taskControl.running];
+  }), [true, true]);
+  const editorContent = await page.evaluate(() => {
+    const root = document.createElement("div");
+    root.innerHTML = '<div class="edui-editor"><iframe></iframe></div>';
+    document.body.appendChild(root);
+    const body = root.querySelector("iframe").contentDocument.body;
+    body.innerHTML = '<p><img src="template.png">请输入答案...</p>';
+    const placeholder = questionHasAnswer(root, "4", window);
+    body.innerHTML = '<p><img src="uploads/answer.png"></p>';
+    const uploaded = questionHasAnswer(root, "4", window);
+    root.remove();
+    return [placeholder, uploaded];
+  });
+  assert.deepEqual(editorContent, [false, true]);
   const result = await page.evaluate(async () => {
     const detected = () => questionHasAnswer(q, "0", window);
     const flags = [detected(), answerInputOf(q)?.id === "answer12"];
@@ -59,7 +103,12 @@ try {
     radio.checked = false;
     sleep = async () => {};
     ServerApi.prototype._callAI = async () => { calls++; btn.click(); return {answer:"甲"}; };
+    // 开跑时已答，暂停期间清空，应按实时内容请求；请求期间重新手填则保留。
+    model.value = "A";
+    btn.click();
     const pending = cx.homework();
+    model.value = "";
+    btn.click();
     await sleepMs(20);
     const paused = !taskControl.running && !rows[0].status;
     model.value = "B";
